@@ -48,18 +48,33 @@ A two-lane rhythm game. The asuras hold Vasuki's head and the devas hold the tai
 - **Hold notes** have a golden trail: keep holding until it ends. **Twin notes** are joined by a dotted line: tap both sides at once. **Purple poison notes** must be left alone.
 - Missed beats shake the mountain. If its stability runs out, Mandara sinks and the stage is lost.
 
+Each stage opens with an illustrated, animated story, told across 4 to 7 pages. It runs from Durvasa's curse on Indra to the eclipse and the Kumbh Mela.
+
 | # | Stage | Raga · tempo | What happens |
 |---|-------|--------------|--------------|
-| 1 | The Churning Begins | Bhupali · 88 BPM | Kamadhenu, Uchchaihshravas and Airavata rise |
-| 2 | The Sinking Mountain | Yaman · 98 BPM | Mandara sinks until Kurma, the tortoise, lifts it. Hold and twin notes begin |
-| 3 | Halahala | Bhairav · 106 BPM | The poison rises and Shiva drinks it, becoming Neelakantha. Poison notes begin |
-| 4 | Amrita | Malkauns · 116 BPM | Dhanvantari brings the nectar, and the story ends with Mohini |
+| 1 | The Churning Begins | Bhupali · 88 BPM | Kamadhenu, Uchchaihshravas and Airavata rise and fly to their claimants |
+| 2 | The Sinking Mountain | Yaman · 98 BPM | Mandara sinks until Kurma, the tortoise, rises beneath it. Kaustubha, Parijata and the Apsaras. Hold and twin notes begin |
+| 3 | Halahala | Bhairav · 106 BPM | A poison cloud darkens the sea. Shiva drinks it and his throat turns blue. Poison notes begin |
+| 4 | Lakshmi Rises | Malkauns · 112 BPM | Panchajanya, Sharanga, Lakshmi (who chooses Vishnu) and Dhanvantari with the amrita |
+| 5 | Mohini | Kafi · 120 BPM | Mohini dances and pours the amrita. Svarbhanu hides among the devas, then the Sun and Moon cry out, the Sudarshana chakra flies and the eclipse begins |
+
+- **Manthan Surge:** at a 25-hit combo the ocean turns gold, the score multiplier rises to ×1.5, and Vasuki breathes fire on the asuras.
+- **Ratna Codex:** each treasure or legend you witness is added to a lore book of 18 entries: the fourteen ratnas plus Kurma, Neelakantha, Mohini, and Rahu and Ketu. Each entry says who claimed it and tells its story.
 
 The game has Easy and Normal modes, and each stage saves its best score and a 1–3 star rating.
 **Tap timing** on the title screen shifts the judging by ±120 ms if your phone's audio feels late.
 Keyboard: F/D/← for the left lane and J/K/→ for the right lane. P or Esc pauses.
 
-Its code is in `manthan/src/main/assets/game.js`. The music, a tabla theka and tanpura drone, is made in code with WebAudio, and notes are timed against the audio clock.
+The code is in `manthan/src/main/assets/`:
+
+| File | Contents |
+|------|----------|
+| `core.js` | Canvas helpers, saving and synthesized audio |
+| `lore.js` | Stages, story text and the codex |
+| `art.js` | Figures, creatures, sky, ocean and the story scenes, all drawn in code |
+| `game.js` | Rhythm engine, stage events and menus |
+
+The music, a tabla theka and tanpura drone, is made in code with WebAudio, and notes are timed against the audio clock.
 
 ## Project layout
 
