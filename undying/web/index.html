@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#120a14">
+<title>Ashwatthama: The Undying</title>
+<meta name="claude:search" content="A 3D action roguelite inspired by the Mahabharata. Play Ashwatthama, cursed by Krishna to wander for three thousand years, hunting the four shards of his forehead gem across Kurukshetra, Asirgarh Fort, monsoon Bombay and the end of Kali Yuga. Every death deepens the wound. Choose blessings named after divine astras and fight four bosses.">
+<style>
+:root{--gold:#e8b85a;--gold2:#ffd98a;--blood:#c8281e;--ink:#120a14;--panel:rgba(18,10,20,.86);--serif:'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:var(--serif);color:#f4e6cc}
+canvas#game{position:fixed;inset:0;display:block}
+button{font-family:var(--serif);cursor:pointer;touch-action:manipulation}
+.scr{position:fixed;inset:0;display:none}
+.scr.on{display:block}
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:6}
+.fnum{position:absolute;left:0;top:0;font-weight:bold;font-size:17px;color:#fff;text-shadow:0 0 3px #000,0 2px 2px #000;white-space:nowrap;will-change:transform}
+.fnum.crit{color:#ffd23a;font-size:22px}
+.fnum.big{font-size:24px}
+.fnum.hurt{color:#ff5a4a;font-size:20px}
+.fnum.heal{color:#7aff9a}
+.fnum.burn{color:#ff9a3a;font-size:14px}
+#vig{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:5;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(160,0,0,.55) 100%)}
+#flash,#fade{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:20}
+#fade{background:#000}
+#banner{position:fixed;left:50%;top:18%;transform:translate(-50%,-10px);text-align:center;opacity:0;transition:opacity .4s,transform .4s;pointer-events:none;z-index:9;white-space:nowrap}
+#banner.on{opacity:1;transform:translate(-50%,0)}
+#banner .bt{font-size:clamp(26px,5vw,44px);letter-spacing:.12em;color:var(--gold2);text-shadow:0 0 18px rgba(255,120,40,.7),0 3px 4px #000;text-transform:uppercase}
+#banner .bs{font-size:clamp(13px,2vw,18px);font-style:italic;color:#f0d8b0;text-shadow:0 2px 3px #000;margin-top:4px}
+#banner.boss .bt{color:#ff5a3a;font-size:clamp(32px,7vw,64px)}
+#banner.astra .bt{color:#fff0c0}
+#toast{position:fixed;left:50%;bottom:22%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--gold);padding:8px 18px;border-radius:20px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9;font-size:15px}
+#toast.on{opacity:1}
+
+/* HUD */
+#hud{z-index:4}
+#touchzone{position:fixed;left:0;top:0;bottom:0;width:52%;}
+#hpbox{position:fixed;left:max(14px,env(safe-area-inset-left));top:12px;width:min(36vw,300px)}
+#hpbar{height:16px;border:2px solid #5a2a1a;border-radius:9px;background:rgba(0,0,0,.6);overflow:hidden;position:relative}
+#hpfill{height:100%;width:100%;background:linear-gradient(#ff6a4a,#a8160e);transition:width .15s}
+#hpfill.low{animation:pulse .6s infinite alternate}
+@keyframes pulse{to{filter:brightness(1.6)}}
+#hptext{position:absolute;inset:0;font-size:11px;text-align:center;line-height:13px;text-shadow:0 1px 2px #000}
+#wounds{display:flex;gap:6px;margin-top:6px;align-items:center}
+#wounds:before{content:'WOUNDS';font-size:10px;letter-spacing:.15em;color:#c8a890;margin-right:2px}
+.pip{width:15px;height:15px;transform:rotate(45deg);border:2px solid #8a3a2a;background:rgba(0,0,0,.5)}
+.pip.on{background:radial-gradient(#ffd27a,#ff2a10 60%,#6a0a04);border-color:#ff6a3a;box-shadow:0 0 10px #ff3a1a}
+#chamber{font-size:12px;color:#d8c0a0;margin-top:6px;text-shadow:0 1px 2px #000;letter-spacing:.05em}
+#shardbox{position:fixed;right:76px;top:16px;font-size:18px;text-shadow:0 2px 2px #000}
+#btnPause{position:fixed;right:max(14px,env(safe-area-inset-right));top:10px;width:46px;height:46px;border-radius:50%;border:2px solid var(--gold);background:rgba(0,0,0,.5);color:var(--gold2);font-size:18px}
+#bossbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);width:min(44vw,460px);display:none;text-align:center}
+#bossbar.on{display:block}
+#bossname{font-size:12px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#ffb08a;text-shadow:0 1px 2px #000;text-transform:uppercase}
+#bosstrack{height:10px;border:1px solid #8a2a1a;background:rgba(0,0,0,.6);border-radius:5px;overflow:hidden;margin-top:3px}
+#bossfill{height:100%;background:linear-gradient(90deg,#ff3a1a,#ffb03a);width:100%;transition:width .2s}
+.cbtn{position:fixed;border-radius:50%;border:2px solid rgba(232,184,90,.8);background:radial-gradient(circle at 40% 35%,rgba(90,40,30,.75),rgba(20,8,10,.75));color:#ffe8c0;font-weight:bold;letter-spacing:.06em;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000;user-select:none}
+.cbtn.down{transform:scale(.92);filter:brightness(1.4)}
+#btnAtk{right:calc(max(20px,env(safe-area-inset-right)) + 10px);bottom:26px;width:96px;height:96px;font-size:15px}
+#btnDash{right:calc(max(20px,env(safe-area-inset-right)) + 122px);bottom:22px;width:68px;height:68px;font-size:12px}
+#btnAstra{right:calc(max(20px,env(safe-area-inset-right)) + 30px);bottom:136px;width:66px;height:66px;font-size:11px;--p:0%;
+  background:radial-gradient(circle,rgba(20,8,10,.85) 58%,transparent 60%),conic-gradient(#ffcf6a var(--p),rgba(255,255,255,.12) 0)}
+#btnAstra.ready{animation:glowp 0.8s infinite alternate;border-color:#fff0b0}
+@keyframes glowp{from{box-shadow:0 0 6px #ffb03a}to{box-shadow:0 0 26px #ffd06a}}
+#dashcd{position:absolute;inset:-6px;border-radius:50%;--p:100%;background:conic-gradient(rgba(150,200,255,.55) var(--p),transparent 0);-webkit-mask:radial-gradient(circle,transparent 58%,#000 60%);mask:radial-gradient(circle,transparent 58%,#000 60%);pointer-events:none}
+#stick{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,220,170,.35);background:rgba(0,0,0,.18);display:none;pointer-events:none}
+#stick.on{display:block}
+#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 40% 35%,rgba(255,220,170,.6),rgba(140,60,40,.6));transform:translate(-50%,-50%)}
+#hint{position:fixed;left:24px;bottom:22px;font-size:12px;color:rgba(255,230,200,.55);pointer-events:none}
+
+/* panels */
+.panel{background:var(--panel);border:1px solid rgba(232,184,90,.55);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.6),inset 0 0 30px rgba(120,30,10,.25)}
+.btn{background:linear-gradient(#ffd98a,#c88a2a);color:#2a1206;border:0;border-radius:24px;padding:12px 30px;font-size:18px;font-weight:bold;letter-spacing:.05em;box-shadow:0 3px 0 #6a3a0a,0 6px 16px rgba(0,0,0,.5)}
+.btn.ghost{background:rgba(0,0,0,.45);color:var(--gold2);border:1px solid var(--gold);box-shadow:none;font-size:14px;padding:8px 18px;font-weight:normal}
+.btn:active{transform:translateY(2px)}
+
+/* title */
+#title{z-index:8;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0) 40%,rgba(0,0,0,0) 60%,rgba(0,0,0,.7))}
+#logo{position:absolute;left:50%;top:7%;transform:translateX(-50%);text-align:center;width:100%}
+#logo h1{margin:0;font-size:clamp(38px,8.5vw,92px);letter-spacing:.14em;font-weight:normal;background:linear-gradient(#fff2cc,#e8a43a 60%,#8a3a10);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 6px #000) drop-shadow(0 0 22px rgba(255,90,30,.45))}
+#logo h2{margin:-4px 0 0;font-size:clamp(14px,2.6vw,26px);letter-spacing:.6em;color:#ff7a5a;font-weight:normal;text-shadow:0 0 12px #c81e0e}
+#logo p{margin:12px auto 0;font-style:italic;color:#e8d0b0;font-size:clamp(12px,1.8vw,17px);text-shadow:0 2px 3px #000;max-width:80%}
+#titlebtns{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
+#titlebtns .row{display:flex;gap:10px}
+
+/* story */
+#story{z-index:8}
+#storybox{position:absolute;left:4%;right:4%;bottom:5%;padding:18px 26px 22px;min-height:110px}
+#storytitle{position:absolute;left:4%;top:14px;font-size:13px;letter-spacing:.15em;color:var(--gold);text-transform:uppercase;text-shadow:0 2px 3px #000}
+#speaker{position:absolute;top:-14px;left:24px;background:var(--blood);color:#fff0d8;padding:3px 14px;border-radius:6px;font-size:14px;font-weight:bold}
+#storytext{font-size:clamp(15px,2.2vw,21px);line-height:1.5;color:#f8ead0;min-height:2.8em}
+#storydots{position:absolute;right:18px;bottom:6px;font-size:9px;color:var(--gold)}
+#skip{position:absolute;right:4%;top:10px}
+#controls{z-index:8;background:rgba(0,0,0,.7)}
+#controls .panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,620px);padding:26px;text-align:center}
+#howtotext{white-space:pre-line;font-size:17px;line-height:1.6}
+
+/* shrine */
+#shrine{z-index:8;background:linear-gradient(90deg,rgba(0,0,0,.75),rgba(0,0,0,.2) 50%,rgba(0,0,0,.75))}
+#shrinehead{position:absolute;left:0;right:0;top:10px;text-align:center}
+#shrinehead h3{margin:0;font-size:22px;letter-spacing:.2em;color:var(--gold2);font-weight:normal;text-shadow:0 2px 4px #000}
+#shrinehead .meta{font-size:13px;color:#e0c8a8;margin-top:2px}
+#erapanel{position:absolute;left:max(14px,env(safe-area-inset-left));top:62px;bottom:14px;width:min(40vw,340px);padding:12px;overflow:auto}
+#uppanel{position:absolute;right:max(14px,env(safe-area-inset-right));top:62px;bottom:14px;width:min(40vw,340px);padding:12px;overflow:auto}
+.ptitle{font-size:12px;letter-spacing:.2em;color:var(--gold);margin:0 0 8px;text-transform:uppercase}
+.era{display:block;width:100%;text-align:left;margin-bottom:8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(232,184,90,.5);background:linear-gradient(90deg,rgba(0,0,0,.4),color-mix(in srgb,var(--c,#5a2a1a) 35%,transparent));color:#fbecd0}
+.era b{display:block;font-size:17px}
+.era small{display:block;font-size:12px;color:#d8c0a0;font-style:italic}
+.era i{display:block;font-size:11px;color:#ff9a7a;font-style:normal;margin-top:2px}
+.era.locked{opacity:.4;filter:grayscale(1)}
+.era.endless{--c:#6a20a0}
+.up{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(232,184,90,.2)}
+.up b{font-size:15px}
+.up small{display:block;font-size:12px;color:#d0b898}
+.up .lv{color:var(--gold);font-size:11px;letter-spacing:2px}
+.buy{min-width:70px;padding:7px 10px;border-radius:16px;border:0;background:linear-gradient(#ffd98a,#c88a2a);color:#2a1206;font-weight:bold}
+.buy.poor{background:#4a3a30;color:#a89880}
+.buy.max{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+#btnShrineBack{position:absolute;left:50%;bottom:16px;transform:translateX(-50%)}
+
+/* boon choice */
+#boon{z-index:10;background:radial-gradient(ellipse at center,rgba(40,10,10,.7),rgba(0,0,0,.88))}
+#boon h3{text-align:center;margin:3vh 0 0;font-size:clamp(20px,3.4vw,30px);letter-spacing:.2em;color:var(--gold2);font-weight:normal;text-shadow:0 0 14px rgba(255,140,40,.5)}
+#boon .sub{text-align:center;font-style:italic;font-size:14px;color:#d8c0a0}
+#booncards{display:flex;justify-content:center;gap:2.2vw;margin-top:3vh;padding:0 3vw}
+.card{flex:1;max-width:240px;min-height:min(56vh,280px);padding:14px 12px;border-radius:14px;border:1px solid var(--gold);background:linear-gradient(180deg,rgba(60,24,16,.95),rgba(20,8,12,.95));color:#f8e8cc;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 8px 24px rgba(0,0,0,.6);transition:transform .15s}
+.card:hover,.card:active{transform:translateY(-4px) scale(1.02);box-shadow:0 0 26px rgba(255,170,60,.45)}
+.card.astra{border-color:#ffe08a;background:linear-gradient(180deg,rgba(90,50,10,.95),rgba(30,12,8,.95))}
+.card .ic{font-size:40px;filter:drop-shadow(0 0 10px rgba(255,160,60,.6))}
+.card b{font-size:18px;color:var(--gold2)}
+.card .lv{font-size:11px;letter-spacing:.15em;color:#ff9a6a;text-transform:uppercase}
+.card p{margin:4px 0;font-size:14px;line-height:1.35}
+.card small{margin-top:auto;font-style:italic;font-size:12px;color:#c8b090}
+#boonfoot{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap;padding:0 3vw}
+#owned{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:#e0c8a8}
+#owned span{background:rgba(0,0,0,.4);padding:3px 8px;border-radius:10px;border:1px solid rgba(232,184,90,.3)}
+
+/* pause, wound, results */
+#pause{z-index:11;background:rgba(0,0,0,.72)}
+#pause .panel,#runover .panel,#victory .panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,560px);max-height:92vh;overflow:auto;padding:22px 26px;text-align:center}
+#pause h3,#runover h3,#victory h3{margin:0 0 8px;font-size:26px;letter-spacing:.15em;color:var(--gold2);font-weight:normal}
+#pboons{text-align:left;font-size:13px;margin:10px 0 14px;max-height:30vh;overflow:auto}
+#pboons div{margin:4px 0}
+#pboons small{color:#c8b090}
+.btnrow{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+#wound{z-index:9;pointer-events:none;background:radial-gradient(ellipse at center,rgba(80,0,0,.35),rgba(30,0,0,.85));opacity:0;transition:opacity .25s;display:block}
+#wound.on{opacity:1}
+#woundtitle{position:absolute;left:0;right:0;top:36%;text-align:center;font-size:clamp(30px,6vw,60px);color:#ff4a2a;letter-spacing:.15em;text-shadow:0 0 24px #a00,0 3px 4px #000;text-transform:uppercase}
+#woundline{position:absolute;left:0;right:0;top:52%;text-align:center;font-style:italic;font-size:clamp(15px,2.4vw,22px);color:#f0d0c0;text-shadow:0 2px 3px #000}
+#runover,#victory{z-index:12;background:rgba(10,0,0,.6)}
+#runover h3{color:#ff6a4a}
+.stats{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.stats div{min-width:92px;padding:8px;border:1px solid rgba(232,184,90,.35);border-radius:10px;background:rgba(0,0,0,.3)}
+.stats b{display:block;font-size:17px;color:var(--gold2)}
+.stats small{font-size:11px;color:#c8b090}
+#rotext,#vtext{font-style:italic;color:#f0dcc0;font-size:15px}
+#rototal{font-size:13px;color:#ff9a7a;letter-spacing:.05em}
+#rotate{position:fixed;inset:0;z-index:30;background:#000;display:none;align-items:center;justify-content:center;flex-direction:column;color:var(--gold2);font-size:20px;text-align:center}
+@media (orientation:portrait) and (max-width:700px){#rotate{display:flex}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="vig"></div>
+<div id="fx"></div>
+
+<div id="hud" class="scr">
+  <div id="touchzone"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="hpbox">
+    <div id="hpbar"><div id="hpfill"></div><div id="hptext"></div></div>
+    <div id="wounds"></div>
+    <div id="chamber"></div>
+  </div>
+  <div id="bossbar"><div id="bossname"></div><div id="bosstrack"><div id="bossfill"></div></div></div>
+  <div id="shardbox">💎 <span id="shards">0</span></div>
+  <button id="btnPause">❚❚</button>
+  <div id="btnAstra" class="cbtn">ASTRA</div>
+  <div id="btnDash" class="cbtn"><div id="dashcd"></div>DASH</div>
+  <div id="btnAtk" class="cbtn">ATTACK</div>
+</div>
+
+<div id="title" class="scr">
+  <div id="logo">
+    <h1>ASHWATTHAMA</h1>
+    <h2>THE UNDYING</h2>
+    <p>Cursed by Krishna to wander for three thousand years. Every death opens the wound.</p>
+  </div>
+  <div id="titlebtns">
+    <button id="btnPlay" class="btn">Begin the Wandering</button>
+    <div class="row"><button id="btnSound" class="btn ghost">Sound: on</button><button id="btnQuality" class="btn ghost">Graphics: high</button></div>
+  </div>
+</div>
+
+<div id="story" class="scr">
+  <div id="storytitle"></div>
+  <button id="skip" class="btn ghost">Skip ▸▸</button>
+  <div id="storybox" class="panel"><div id="speaker"></div><div id="storytext"></div><div id="storydots"></div></div>
+</div>
+
+<div id="controls" class="scr"><div class="panel"><div class="ptitle">How to survive</div><div id="howtotext"></div><p style="color:var(--gold);margin-top:16px">Tap to continue</p></div></div>
+
+<div id="shrine" class="scr">
+  <div id="shrinehead"><h3>THE SHRINE AT ASIRGARH</h3><div class="meta">💎 <span id="mshards">0</span> shards · <span id="myears">0</span> years wandered · <span id="mruns">0</span> runs</div></div>
+  <div id="erapanel" class="panel"><div class="ptitle">Hunt a shard</div><div id="eras"></div></div>
+  <div id="uppanel" class="panel"><div class="ptitle">Offerings · permanent</div><div id="upgrades"></div></div>
+  <button id="btnShrineBack" class="btn ghost">◂ Title</button>
+</div>
+
+<div id="boon" class="scr">
+  <h3>CHOOSE A BLESSING</h3>
+  <div class="sub">The astras Drona taught you still answer.</div>
+  <div id="booncards"></div>
+  <div id="boonfoot"><button id="reroll" class="btn ghost">Reroll</button><div id="owned"></div></div>
+</div>
+
+<div id="pause" class="scr"><div class="panel">
+  <h3>PAUSED</h3>
+  <div class="ptitle">Your blessings</div><div id="pboons"></div>
+  <div class="btnrow"><button id="pResume" class="btn">Resume</button></div>
+  <div class="btnrow"><button id="pSound" class="btn ghost">Sound</button><button id="pQuit" class="btn ghost">Abandon run</button></div>
+</div></div>
+
+<div id="wound" class="scr"><div id="woundtitle"></div><div id="woundline"></div></div>
+
+<div id="runover" class="scr"><div class="panel">
+  <h3>THE CENTURY IS LOST</h3>
+  <div id="rotext"></div>
+  <div id="rostats" class="stats"></div>
+  <div id="rototal"></div>
+  <div class="btnrow"><button id="btnRORise" class="btn">Rise again</button><button id="btnROShare" class="btn ghost">Share ↗</button></div>
+</div></div>
+
+<div id="victory" class="scr"><div class="panel">
+  <h3 id="vtitle">SHARD RECLAIMED</h3>
+  <div id="vtext"></div>
+  <div id="vstats" class="stats"></div>
+  <div class="btnrow"><button id="btnVContinue" class="btn">Continue</button><button id="btnVShare" class="btn ghost">Share ↗</button></div>
+</div></div>
+
+<div id="banner"></div>
+<div id="toast"></div>
+<div id="flash"></div>
+<div id="fade"></div>
+<div id="rotate"><div>⟳</div><div>Turn your phone sideways</div></div>
+<script src="game.js"></script>
+</body>
+</html>

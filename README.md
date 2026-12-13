@@ -4,6 +4,7 @@ This repo holds two separate games:
 
 - **Ramayana: The Journey of Rama** is an action platformer, described below. The app is [`apk/Ramayana.apk`](apk/Ramayana.apk).
 - **Samudra Manthan: The Churning of the Ocean** is a rhythm game, described further down. The app is [`apk/SamudraManthan.apk`](apk/SamudraManthan.apk).
+- **Ashwatthama: The Undying** is a 3D action roguelite, described further down. The app is [`apk/Ashwatthama.apk`](apk/Ashwatthama.apk) (Android 7.0 or newer).
 
 ---
 
@@ -76,6 +77,47 @@ The code is in `manthan/src/main/assets/`:
 
 The music, a tabla theka and tanpura drone, is made in code with WebAudio, and notes are timed against the audio clock.
 
+# Ashwatthama: The Undying
+
+A 3D action roguelite with an original story woven from the Mahabharata and the folklore of Ashwatthama.
+
+After the night massacre at Kurukshetra, Krishna curses Ashwatthama to wander for three thousand years. The gem in his forehead is torn out and shatters into four shards that fall through time. Kali, the demon of the dark age, uses the shards to chain the age to him. Ashwatthama hunts them across four eras, and every time he falls, the wound in his brow opens wider.
+
+| # | Era | Guardian |
+|---|-----|----------|
+| 1 | Kurukshetra, the night the war ended | Kapala, the Pyre-Born |
+| 2 | Asirgarh Fort, 1601 CE | Vetala-Raja, King of the Cremation Ground |
+| 3 | Bombay in the monsoon | Megha-Asura, the Storm Eater |
+| 4 | The Edge of the Age | Kali, Demon of the Dark Age |
+
+- **Combat:** move with the left thumb. Tap **ATTACK** for a 3-hit sword combo that aims itself at the nearest foe. **DASH** passes through anything. **ASTRA** fires when its ring is full.
+- **Enemies:** pretas lunge, dakinis charge along a red line, vetalas shoot from a distance, and rakshasas slam a red circle. Watch the red markings on the ground and dash out of them.
+- **The wound:** you cannot die. Each fall costs a wound and you rise again with a burst that throws enemies back. Four wounds lose the run.
+- **Blessings:** after every chamber, choose 1 of 3 blessings. There are 14, including Agneyastra, Varunastra, Narayanastra, Sammohana, Brahmashirsha, Drona's Teaching, Rudra's Fury and Karna's Resolve, so every run builds differently.
+- **The shrine at Asirgarh:** shards you collect buy permanent upgrades. Clearing an era unlocks the next.
+- **Endless Wandering:** unlocks after the ending, with a best-chamber record.
+- **Share:** the run-over and victory screens have a Share button that opens the Android share sheet.
+
+Keyboard in a browser: WASD or arrows to move, J or Space to attack, K or Shift to dash, L or E for the astra, P or Esc to pause.
+
+The game is built with [Three.js](https://threejs.org). Every model, the scenery, the music and the sound effects are made in code, so the APK is under 200 KB. The source is in `undying/web/src/`:
+
+| File | Contents |
+|------|----------|
+| `story.js` | Story, eras, blessings and upgrades |
+| `engine.js` | Renderer, input, synthesized audio and particles |
+| `models.js` | Characters and bosses |
+| `world.js` | The four arenas |
+| `combat.js` | Combat and enemy AI |
+| `ui.js` | HUD and overlays |
+| `main.js` | Game flow, screens and story cinematics |
+
+To rebuild the bundle in the Android assets, run:
+
+```bash
+cd undying/web && npm install && npm run build
+```
+
 ## Project layout
 
 - `app/src/main/assets/game.js` holds the whole game: an HTML5 canvas engine, with all art drawn in code and all sound made with WebAudio.
@@ -90,6 +132,6 @@ You need JDK 17+ and the Android SDK (platform 34). Point `ANDROID_HOME` or `loc
 ./gradlew assembleRelease
 ```
 
-The APKs are written to `app/build/outputs/apk/release/app-release.apk` (Ramayana) and `manthan/build/outputs/apk/release/manthan-release.apk` (Samudra Manthan). Each push also runs the GitHub Actions workflow, which uploads both APKs as build artifacts.
+The APKs are written to `app/build/outputs/apk/release/app-release.apk` (Ramayana), `manthan/build/outputs/apk/release/manthan-release.apk` (Samudra Manthan) and `undying/build/outputs/apk/release/undying-release.apk` (Ashwatthama). Each push also runs the GitHub Actions workflow, which uploads all three APKs as build artifacts.
 
 The release build is signed with a debug key so it installs directly. Sign it with your own keystore before publishing to the Play Store.

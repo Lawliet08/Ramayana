@@ -22,3 +22,4 @@ jobs:
           path: |
             app/build/outputs/apk/release/app-release.apk
             manthan/build/outputs/apk/release/manthan-release.apk
+            undying/build/outputs/apk/release/undying-release.apk
