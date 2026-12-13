@@ -1,0 +1,21 @@
+# Cast built on the MakeHuman body (see mhchar.py).
+MH = {
+    'ash': dict(body=dict(gender=1, age=34, muscle=0.8, weight=0.42, height=0.55, proportions=1.0, race=(0.25, 0.2, 0.55)),
+                details={'expression/units/caucasian/eyebrows-left-down': 0.5, 'expression/units/caucasian/eyebrows-right-down': 0.5,
+                         'cheek/l-cheek-inner-decr': 0.6, 'cheek/r-cheek-inner-decr': 0.6},
+                hands=('relaxed', 'grip'), skin='#86604c', hair_color='#161210', stubble=0.25, wound=True,
+                iris='#4a2a14', height_m=1.84,
+                hair=dict(style='jata', color='#161210', volume=0.007, locks=26, length=0.46, knot=0.05),
+                beard='short', beard_len=0.012,
+                lower=dict(kind='dhoti', color='#5a3426', border='#2a1812', trim='#8a6a3a', length=0.35, dirt=0.35, ragged=0.02),
+                items=[('sash', dict(color='#3a2018')), ('shawl', dict(color='#2e2224', width=0.22, ragged=True)),
+                       ('wraps', dict(part=('foreL', 'handL'), y0=0.78, y1=0.98, color='#a89880')),
+                       ('wraps', dict(part=('foreR', 'handR'), y0=0.78, y1=0.98, color='#a89880')),
+                       ('thread', {})]),
+    'dbg': dict(body=dict(gender=1, age=34, muscle=0.8, weight=0.42, height=0.55, proportions=1.0, race=(0.25, 0.2, 0.55)),
+                hands=('relaxed', 'grip'), skin='#86604c', height_m=1.84, ao=False,
+                debug_helpers={'helper-hair': '#3050c0', 'helper-skirt': '#c03030'}),
+    'dbg2': dict(body=dict(gender=1, age=34, muscle=0.8, weight=0.42, height=0.55, proportions=1.0, race=(0.25, 0.2, 0.55)),
+                 hands=('relaxed', 'grip'), skin='#86604c', height_m=1.84, ao=False,
+                 debug_helpers={'helper-tights': '#30a040'}),
+}
