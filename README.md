@@ -1,3 +1,12 @@
+# Mythology games for Android
+
+This repo holds two separate games:
+
+- **Ramayana: The Journey of Rama** is an action platformer, described below. The app is [`apk/Ramayana.apk`](apk/Ramayana.apk).
+- **Samudra Manthan: The Churning of the Ocean** is a rhythm game, described further down. The app is [`apk/SamudraManthan.apk`](apk/SamudraManthan.apk).
+
+---
+
 # Ramayana: The Journey of Rama
 
 A playable Android action game that retells the Ramayana in six chapters.
@@ -29,6 +38,29 @@ The Android back button pauses the game.
 
 Collect lotuses to fill the divine meter. Mangoes restore a heart. Your progress is saved, and unlocked chapters can be replayed from **Chapters**.
 
+---
+
+# Samudra Manthan: The Churning of the Ocean
+
+A two-lane rhythm game. The asuras hold Vasuki's head and the devas hold the tail. Pull in time with the tabla to churn the Ocean of Milk with Mount Mandara.
+
+- Notes slide along the serpent from the mountain toward two rings. Tap the **left half** of the screen for the asuras and the **right half** for the devas as each note reaches its ring. Each hit plucks a note of the raga, so the melody comes from your playing.
+- **Hold notes** have a golden trail: keep holding until it ends. **Twin notes** are joined by a dotted line: tap both sides at once. **Purple poison notes** must be left alone.
+- Missed beats shake the mountain. If its stability runs out, Mandara sinks and the stage is lost.
+
+| # | Stage | Raga · tempo | What happens |
+|---|-------|--------------|--------------|
+| 1 | The Churning Begins | Bhupali · 88 BPM | Kamadhenu, Uchchaihshravas and Airavata rise |
+| 2 | The Sinking Mountain | Yaman · 98 BPM | Mandara sinks until Kurma, the tortoise, lifts it. Hold and twin notes begin |
+| 3 | Halahala | Bhairav · 106 BPM | The poison rises and Shiva drinks it, becoming Neelakantha. Poison notes begin |
+| 4 | Amrita | Malkauns · 116 BPM | Dhanvantari brings the nectar, and the story ends with Mohini |
+
+The game has Easy and Normal modes, and each stage saves its best score and a 1–3 star rating.
+**Tap timing** on the title screen shifts the judging by ±120 ms if your phone's audio feels late.
+Keyboard: F/D/← for the left lane and J/K/→ for the right lane. P or Esc pauses.
+
+Its code is in `manthan/src/main/assets/game.js`. The music, a tabla theka and tanpura drone, is made in code with WebAudio, and notes are timed against the audio clock.
+
 ## Project layout
 
 - `app/src/main/assets/game.js` holds the whole game: an HTML5 canvas engine, with all art drawn in code and all sound made with WebAudio.
@@ -43,6 +75,6 @@ You need JDK 17+ and the Android SDK (platform 34). Point `ANDROID_HOME` or `loc
 ./gradlew assembleRelease
 ```
 
-The APK is written to `app/build/outputs/apk/release/app-release.apk`. Each push also runs the GitHub Actions workflow, which uploads the APK as a build artifact.
+The APKs are written to `app/build/outputs/apk/release/app-release.apk` (Ramayana) and `manthan/build/outputs/apk/release/manthan-release.apk` (Samudra Manthan). Each push also runs the GitHub Actions workflow, which uploads both APKs as build artifacts.
 
 The release build is signed with a debug key so it installs directly. Sign it with your own keystore before publishing to the Play Store.
