@@ -444,6 +444,10 @@ def hair_cap(acc, body, surf, style, color, edge=None):
         g = np.sin(np.radians(tv) * groove + np.sin(yy * 70) * 0.7)
         clump = np.sin(np.radians(tv) * groove * 0.37 + 1.3) * 0.5 + 0.5
         t = t * (1 + style.get('groove_depth', 0.3) * g * smoothstep(0.3, 0.9, mv)) * (1 + 0.25 * clump * style.get('clumpy', 0))
+        if style.get('part'):
+            t = t * (1 - 0.6 * np.exp(-(np.radians(tv) / 0.05) ** 2) * (np.abs(tv) < 60))
+        if style.get('side_volume'):   # fuller over the temples and ears (women's hair combed back)
+            t = t + style['side_volume'] * np.exp(-((np.abs(tv) - 95) / 30) ** 2) * smoothstep(-0.07, 0.0, yy) * smoothstep(0.08, 0.02, yy)
         return t * smoothstep(0.0, 0.9, mv) * (0.15 + 0.85 * ramp) + 0.0004
 
     def col(P):
@@ -453,6 +457,10 @@ def hair_cap(acc, body, surf, style, color, edge=None):
         if style.get('gray'):
             streak = (np.sin(np.radians(tv) * 11.0 + 2) > 0.55) * style['gray']
             c = mix(c, hexrgb('#8a8680'), streak * 0.7)
+        if style.get('part'):   # a centre parting from the hairline back over the crown
+            pk = np.exp(-(np.radians(tv) / 0.035) ** 2) * (np.abs(tv) < 60) * smoothstep(0.0, 0.03, yy)
+            sk = surf.color_at(P, hexrgb(edge or '#8a5a3e')) if edge is not None else np.tile(hexrgb('#8a5a3e'), (len(P), 1))
+            c = mix(c, sk * 0.85, np.clip(pk * 0.8, 0, 1))
         if edge is not None:   # the hairline melts into the skin instead of ending in a saw-tooth
             sk = surf.color_at(P, hexrgb(edge))
             c = mix(sk * 0.9 + base * 0.1, c, smoothstep(0.08, 0.7, mv))
@@ -580,7 +588,7 @@ def beard(acc, body, surf, kind, color, length=0.0, gray=0.0, skin=None):
         mv, (x, y, z) = beard_mask_at(body, P, kind)
         jaw = smoothstep(my, my - 0.035, y)
         chin = jaw * np.exp(-(x / 0.038) ** 2)
-        t = 0.0028 + 0.0035 * jaw + length * chin
+        t = 0.0028 + 0.0035 * jaw + min(length, 0.03) * chin   # a long beard's length is in its locks, not this layer
         lip = np.exp(-((x / 0.03) ** 2 + ((y - (my + 0.014)) / 0.008) ** 2))
         t = t * (1 - 0.7 * lip)
         clump = 0.13 * np.sin(x * 260 + np.sin(y * 90) * 0.8) + 0.07 * np.sin(x * 610 + y * 40)   # strands run downwards

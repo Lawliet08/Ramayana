@@ -209,27 +209,46 @@ def build_mh(name, spec):
     colors = {s: '#ffffff' for s in ('skin', 'cloth', 'cloth2', 'hair', 'dark', 'eye', 'white', 'wood', 'accent', 'extra', 'sclera')}
     colors.update(spec.get('colors', {}))
     props = [mh_prop(body, kind, bone) for kind, bone in spec.get('props', [])]
-    return dict(kind='humanoid', bones=bones, mesh=data, props=props, pts=pts, height=round(body.height, 4),
-                colors=colors, glow=spec.get('glowI', 1.6), floats=False)
+    out = dict(kind='humanoid', bones=bones, mesh=data, props=props, pts=pts, height=round(body.height, 4),
+               colors=colors, glow=spec.get('glowI', 1.6), floats=bool(spec.get('floats', False)))
+    if spec.get('scale'):
+        out['scale'] = spec['scale']
+    return out
 
 
 def mh_prop(body, kind, bone):
-    """A rigid weapon in a gripping hand: built along +Z with its grip at the origin, then turned so the
-    blade leaves the fist past the thumb (pinky knuckle -> index knuckle) with its edges vertical."""
-    import items
+    """A rigid prop in a hand. 'fist' props are built along +Z with the grip at the origin and turned so they
+    leave the fist past the thumb (pinky knuckle -> index knuckle), Y up; 'palm' props stand on the open palm.
+    Props for the second pair of hands follow that copy of the arm."""
+    import items, items2
     S = bone[-1]
+    s = 1 if S == 'L' else -1
     J = body.J
-    z = mhchar.unit(J['finger2-1.%s____head' % S] - J['finger5-1.%s____head' % S])
-    y = mhchar.unit(np.array([0, 1.0, 0]) - z * z[1])
+    i1, p1, wr = J['finger2-1.%s____head' % S], J['finger5-1.%s____head' % S], J['wrist.%s____head' % S]
+    sword = kind.startswith('sword')
+    parts, mount = (items.sword_parts(kind), 'fist') if sword else items2.prop_parts(kind)
+    if mount == 'palm':
+        fdir = mhchar.unit((i1 + p1) / 2 - wr)
+        z = mhchar.unit(np.cross(mhchar.unit(p1 - i1), fdir)) * s
+        y = mhchar.unit(fdir - z * (z @ fdir))
+        org = (wr + i1 + p1 + J['finger3-1.%s____head' % S]) / 4 + z * 0.014
+    else:
+        z = mhchar.unit(i1 - p1)
+        y = mhchar.unit(np.array([0, 1.0, 0]) - z * z[1])
+        org = body.grip[S]
     x = np.cross(y, z)
     R = np.stack([x, y, z], 1)
-    org = body.grip[S] - body.heads[bone]
+    sc = 1.0
+    if bone.startswith('hand2'):
+        a0, a2, sc = body.arm2[S]
+        org = a2 + (org - a0) * sc
+    org = org - body.heads[bone]
     acc = mhchar.Acc(len(mhchar.NAMES))
     w = np.zeros(len(mhchar.NAMES)); w[mhchar.NAMES.index(bone)] = 1
     flat = []
-    for V, F, slot, col in items.sword_parts(kind):
-        acc.add(org + np.asarray(V) @ R.T, F, slot, w, col)
-        flat += [slot in ('metal', 'gold', 'white')] * len(F)
+    for V, F, slot, col in parts:
+        acc.add(org + (np.asarray(V) * sc) @ R.T, F, slot, w, col)
+        flat += [sword and slot in ('metal', 'gold', 'white')] * len(F)
     ob = acc.to_object('prop_' + kind)
     for p, f in zip(ob.data.polygons, flat):
         p.use_smooth = not f

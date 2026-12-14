@@ -64,3 +64,7 @@ MH = {
                 hands=('relaxed', 'grip'), skin='#86604c', height_m=1.84, ao=False,
                 debug_helpers={'helper-hair': '#3050c0', 'helper-skirt': '#c03030'}),
 }
+
+
+from mhspecs2 import CAST as _CAST   # the rest of the cast
+MH.update(_CAST)

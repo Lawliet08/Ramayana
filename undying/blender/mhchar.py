@@ -222,6 +222,9 @@ def eyeball(acc, body, center, r, iris, glow=None, nb=None, look_down=0.1):
             faces.append([a0, a0 + segs, a1 + segs, a1])   # wound counter-clockwise seen from outside
     W = np.zeros(len(NAMES)); W[NAMES.index('head')] = 1
     slot = 'glow' if glow else 'eye'
+    if glow:   # a demon's eye: the whole ball lit, brightest in the iris
+        cols = [np.ones(3) * (0.7 if a < 0.15 else 1.0 if a < 0.4 else 0.6 if a < 0.47 else 0.38 * (1 - 0.5 * smoothstep(1.2, 2.2, a)))
+                for a in angs for s in range(segs)]
     acc.add(verts, faces, slot, W, cols)
 
 
@@ -347,13 +350,22 @@ def build(name, spec):
     import outfits as O
     import wardrobe as Wd
     import items as I
+    import items2 as I2
     surf = Wd.Surf(body)
     body.surf = surf
     faces = B.group_faces('body')
+    if spec.get('cut_legs'):   # no legs (they trail into a shroud or smoke): drop the skin below the hips
+        lw = sum(body.W[:, body.gi[n]] for n in ('thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'))
+        yc = body.heads['hips'][1] - (spec['cut_legs'] if isinstance(spec['cut_legs'], float) else 0.12)
+        body.cut_y = yc
+        bad = (lw[faces] > 0.5).all(1) & (body.v[faces][:, :, 1] < yc).all(1)
+        faces = faces[~bad]
     keep = np.unique(faces)
     remap = -np.ones(B.n, int); remap[keep] = np.arange(len(keep))
     col = paint_skin(body, keep, spec)
     col = paint_marks(body, keep, col, spec)
+    if spec.get('crack_paint'):
+        col = I2.crack_paint(body, keep, col, **spec['crack_paint'])
     fh = dict(spec.get('forehead') or {})
     vskin = body.v[keep]
     if fh:   # the jewel (or the socket it was torn from) lights the skin around it
@@ -381,6 +393,8 @@ def build(name, spec):
             I.jata(acc, body, surf, skin=spec.get('skin'), **kw)
         elif hs.get('kind') == 'topknot':
             I.topknot(acc, body, surf, skin=spec.get('skin'), **kw)
+        elif hs.get('kind') in I2.HAIR:
+            I2.HAIR[hs['kind']](acc, body, surf, skin=spec.get('skin'), **kw)
         else:
             O.hair(acc, body, surf, hs)
     hair_c = spec.get('hair_color', '#141010')
@@ -392,7 +406,9 @@ def build(name, spec):
                  gray=spec.get('beard_gray', 0.0), skin=spec.get('skin'))
     elif spec.get('mustache'):
         mu = spec['mustache']
-        if isinstance(mu, dict):
+        if isinstance(mu, dict) and mu.get('kind') == 'handlebar':
+            I2.handlebar(acc, body, surf, mu.get('color', hair_c), size=mu.get('size', 1.0), curl=mu.get('curl', 1.0), gray=mu.get('gray', 0.0))
+        elif isinstance(mu, dict):
             Wd.mustache(acc, body, surf, mu.get('color', hair_c), up=mu.get('up', False), size=mu.get('size', 1.0),
                         droop=mu.get('droop', 1.0), part=mu.get('part', 0.0))
         else:
@@ -404,6 +420,8 @@ def build(name, spec):
         kind, kw = item[0], dict(item[1]) if len(item) > 1 else {}
         if kind in I.ITEMS:
             I.ITEMS[kind](acc, body, surf, **kw)
+        elif kind in I2.ITEMS2:
+            I2.ITEMS2[kind](acc, body, surf, **kw)
         elif kind == 'sash':
             O.sash(acc, body, surf, O.levels(body)['waist'] - 0.005, **kw)
         elif kind == 'shawl':
