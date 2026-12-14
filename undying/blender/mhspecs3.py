@@ -85,7 +85,7 @@ FOES = {
     'kapala': dict(
         body=dict(gender=1, age=45, muscle=1.0, weight=0.75, height=0.9, proportions=0.6, race=RACE),
         details=merge(lr('cheek/%s-cheek-bones-incr', 0.8), POINTED, BRUTE),
-        hands=('relaxed', 'grip'), height_m=1.95, scale=2.25,
+        hands=('relaxed', 'grip'), height_m=1.95, scale=1.95,
         skin='#3A2E2A', blush='#4A2A20', lips='#1A0E0A', hair_color='#1A1210', iris='#FFB000', glow_eyes=True, cavity=1.4,
         crack_paint=dict(color='#E8501A', cells=110),
         brow_thick=1.6, brow_angle=1.4,
@@ -100,7 +100,7 @@ FOES = {
     'vetala_raja': dict(
         body=dict(gender=1, age=65, muscle=0.35, weight=0.15, height=0.7, proportions=0.6, race=RACE),
         details=merge(GAUNT, POINTED, LONG_ARMS, {'nose/nose-hump-incr': 0.7, 'chin/chin-prominent-incr': 0.6}),
-        hands=('claw', 'claw'), height_m=1.9, scale=2.15, cut_legs=True, floats=True, arm_out=0.12,
+        hands=('claw', 'claw'), height_m=1.9, scale=1.85, cut_legs=True, floats=True, arm_out=0.12,
         skin='#E0D8C4', blush='#C0B0A0', lips='#5A4A4A', hair_color='#F0ECE4', iris='#FF2020', glow_eyes=True, cavity=1.5,
         hair=dict(kind='long', color='#F0ECE4', length=0.62, phi=-14, span=100, front=(2, 2), thick=0.03, ragged=0.12, extra=8),
         brow_thick=0.9, brow_color='#F0ECE4', brow_angle=1.0,
@@ -115,7 +115,7 @@ FOES = {
         body=dict(gender=1, age=80, muscle=0.5, weight=0.3, height=0.7, proportions=0.6, race=RACE),
         details=merge(lr('cheek/%s-cheek-volume-decr', 0.6), lr('cheek/%s-cheek-bones-incr', 0.5), POINTED,
                       {'eyebrows/eyebrows-trans-down': 0.4, 'nose/nose-hump-incr': 0.5}),
-        hands=('grip', 'relaxed'), height_m=1.9, scale=1.95, cut_legs=True, floats=True, arm_out=0.12,
+        hands=('grip', 'relaxed'), height_m=1.9, scale=1.7, cut_legs=True, floats=True, arm_out=0.12,
         skin='#5A6A7A', blush='#5A5A72', lips='#2E3440', hair_color='#E8E8E0', iris='#40D8FF', glow_eyes=True, cavity=1.2,
         mark='tripundra',
         hair=dict(kind='topknot', color='#E8E8E0', height=0.1, radius=0.04, band_color='#40A8C8', band_h=0.03),
@@ -130,7 +130,7 @@ FOES = {
     'kali': dict(
         body=dict(gender=1, age=35, muscle=1.0, weight=0.6, height=0.95, proportions=0.75, race=RACE),
         details=merge(lr('cheek/%s-cheek-bones-incr', 0.9), POINTED, BRUTE, {'mouth/mouth-angles-up': 0.3}),
-        hands=('grip', 'claw'), height_m=1.95, scale=2.45,
+        hands=('grip', 'claw'), height_m=1.95, scale=2.1,
         skin='#2A2436', blush='#3A2446', lips='#14101C', hair_color='#0A0A10', iris='#C040FF', glow_eyes=True, cavity=1.3,
         crack_paint=dict(color='#9040FF', cells=120, seed=5),
         hair=dict(kind='long', color='#0A0A10', length=0.5, phi=-18, span=95, front=(0, 0), thick=0.032, extra=6),

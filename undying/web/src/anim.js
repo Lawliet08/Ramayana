@@ -92,6 +92,7 @@ P.sit = { spine: [10, 0, 0], neck: [4, 0, 0], head: [8, 0, 0], armL: [-30, 0, -1
 /* ---------- clips: [time, pose, ease] ---------- */
 const C = {
   idle: { dur: 3.2, loop: true, keys: [[0, P.stand], [1.6, P.breathe], [3.2, P.stand]] },
+  stand: { dur: 4.4, loop: true, keys: [[0, P.stand], [2.2, P.breathe], [4.4, P.stand]] },   // cutscenes: a slower idle
   tiredIdle: { dur: 3.6, loop: true, keys: [[0, P.tired], [1.8, mix(P.tired, { spine: [14, 0, 0], head: [16, 0, 0], hip: [0, -0.025, 0] })], [3.6, P.tired]] },
   guard: { dur: 1.6, loop: true, keys: [[0, P.guard], [0.8, P.guardB], [1.6, P.guard]] },
   walk: { dur: 1.0, loop: true, keys: [[0, walkA], [0.25, walkB], [0.5, mir(walkA)], [0.75, mir(walkB)], [1, walkA]] },

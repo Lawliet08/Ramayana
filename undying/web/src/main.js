@@ -1,7 +1,7 @@
 // Ashwatthama: The Undying — game flow, screens, cinematics and the main loop.
 import * as THREE from 'three';
 import { renderer, scene, camera, input, pollKeys, clearPresses, initAudio, audio, setMuted, SFX, musicTick, musicSet, store, quality, setQuality, rand, lerp, TAU, share } from './engine.js';
-import { S, parts, newRun, spawnPlayer, startChamber, beginBossFight, openPortal, applyBoon, boonChoices, update, clearActors, getBossInfo, lvl, stats, hurtEnemy } from './combat.js';
+import { S, parts, newRun, spawnPlayer, startChamber, beginBossFight, openPortal, applyBoon, boonChoices, update, clearActors, getBossInfo, lvl, stats, hurtEnemy, spawnEnemy, spawnBoss } from './combat.js';
 import { buildEra, clearWorld, updateWorld, ARENA_R, LOOK } from './world.js';
 import { HOWTO, ERAS, LAST_ERA, BOONS, UPGRADES, DEATH_LINES, RUN_LOST } from './story.js';
 import { SCENES, PROLOGUE_SCENES, CHAPTER_SCENES } from './scenes.js';
@@ -296,5 +296,5 @@ requestAnimationFrame(loop);
 window.__undying = {
   get state() { return state; }, S, meta, startRun, toShrine, toTitle, playScenes, pause, resume, onEvent, get fps() { return fps; },
   god(v = true) { S.god = v; }, killAll() { for (const e of S.enemies) if (!e.dead && e.state !== 'spawn' && e.state !== 'intro') hurtEnemy(e, e.hp + 1, {}); },
-  setCine, SCENES, ERAS, input, cutsceneTap,
+  setCine, SCENES, ERAS, input, cutsceneTap, spawnEnemy, spawnBoss,
 };

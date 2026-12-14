@@ -135,8 +135,9 @@ export function makeModel(name, opts = {}) {
   const allMats = mats.concat(...Object.values(props).map(p => p.material));
   const pts = {};
   for (const k in info.pts) { const [bn, x, y, z] = info.pts[k]; const o = new THREE.Object3D(); o.position.set(x, y, z); byName[bn].add(o); pts[k] = o; }
-  if (opts.scale) root.scale.setScalar(opts.scale);
-  return { name, root, mesh, bones: byName, list: bones, mats: allMats, props, pts, info, height: info.height * (opts.scale || 1), flash: 0, flashWas: false };
+  const sc = opts.scale ?? info.scale ?? 1;   // bosses carry the size the game shows them at
+  if (sc !== 1) root.scale.setScalar(sc);
+  return { name, root, mesh, bones: byName, list: bones, mats: allMats, props, pts, info, scale: sc, height: info.height * sc, flash: 0, flashWas: false };
 }
 
 export function setFlash(model, k, color) {

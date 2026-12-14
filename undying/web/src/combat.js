@@ -5,7 +5,8 @@ import { makeEnemy, makeBoss, animate, animateStorm, animateMakara, makeSlash, m
 import { buildEra, updateWorld, ARENA_R, LOOK } from './world.js';
 import { ERAS, BOONS } from './story.js';
 import * as UI from './ui.js';
-import { makeHeroActor, tickActor } from './actors.js';
+import { makeHeroActor, makeFoeActor, tickActor } from './actors.js';
+import { modelInfo } from './assets.js';
 
 export const parts = new Particles(2200, true);
 scene.add(parts.points);
@@ -16,6 +17,10 @@ export const S = {
   onEvent: () => { }, god: false, camMode: 'follow', camT: 0,
 };
 const ERA_TINT = ['#a04020', '#306070', '#504070', '#607080', '#3a5080', '#602080'];
+// skinned models from the pack, where they exist (the makara and the storm stay procedural)
+const FOE_MODEL = { preta: 'preta', vetala: 'vetala', dakini: 'dakini', rakshasa: 'rakshasa', drowned: 'drowned' };
+const BOSS_MODEL = { pyre: 'kapala', vetala: 'vetala_raja', brahma: 'brahmarakshasa', kali: 'kali' };
+const hasModel = n => !!(n && modelInfo(n));
 const NERA = ERAS.length;
 // the colour of each guardian's attacks
 const BCOL = { pyre: '#ff6a1a', makara: '#3ad0ff', vetala: '#ff3050', brahma: '#40d8ff', storm: '#5ab8ff', kali: '#c040ff' };
@@ -206,7 +211,8 @@ export function spawnEnemy(type, x, z, delay = 0) {
   const era = S.run.era, ch = S.run.chamber, T = ETYPES[type];
   const endless = S.run.endless ? 1 + S.run.depth * 0.12 : 1;
   const hpMul = (1 + era * 0.32 + ch * 0.1) * endless, dmgMul = (1 + era * 0.19 + ch * 0.05) * Math.sqrt(endless);
-  const h = makeEnemy(type, ERA_TINT[era]);
+  const h = hasModel(FOE_MODEL[type]) ? makeFoeActor(FOE_MODEL[type], { tint: type !== 'vetala' ? { color: ERA_TINT[era % ERA_TINT.length], k: 0.16 } : null })
+    : makeEnemy(type, ERA_TINT[era]);
   h.root.position.set(x, -2, z);
   const e = { type, h, x, z, vx: 0, vz: 0, hp: T.hp * hpMul, maxHp: T.hp * hpMul, r: T.r * (h.spec.scale), spd: T.spd * rand(0.9, 1.1), dmg: T.dmg * dmgMul, heavy: !!T.heavy, shards: T.shards, state: 'spawn', t: -delay, face: 0, stunT: 0, burn: null, deadT: 0, cd: rand(0.5, 1.5), strafe: Math.random() < 0.5 ? 1 : -1, ph: rand(0, 10) };
   e.blob = blob(e.r * 1.3); e.blob.position.set(x, 0.03, z);
@@ -217,7 +223,7 @@ export function spawnEnemy(type, x, z, delay = 0) {
 }
 export function spawnBoss(type) {
   const endless = S.run.endless ? 1 + S.run.depth * 0.1 : 1;
-  const h = makeBoss(type);
+  const h = hasModel(BOSS_MODEL[type]) ? makeFoeActor(BOSS_MODEL[type]) : makeBoss(type);
   const z = -ARENA_R + 4;
   h.root.position.set(0, 0, z);
   const e = { type: 'boss', boss: type, h, x: 0, z, vx: 0, vz: 0, hp: BOSS[type] * endless, maxHp: BOSS[type] * endless, r: type === 'storm' ? 2.2 : type === 'makara' ? 2.0 : 1.3, spd: type === 'kali' ? 3.2 : type === 'makara' ? 3.0 : 2.6, dmg: 24 * Math.sqrt(endless), heavy: true, shards: 25, state: 'intro', t: 0, face: 0, stunT: 0, burn: null, deadT: 0, cd: 1.5, pat: 0, ph: 0, phase2: false, float: type === 'vetala' || type === 'storm' || type === 'brahma' };
@@ -501,6 +507,25 @@ function startBossAct(e, name, sp) {
   }
 }
 
+/* skinned enemies: gameplay state -> animation clip */
+function foeAnim(e, dt, spd) {
+  const h = e.h, an = h.an, st = e.state, anim = e.anim, heavy = e.type === 'boss' || e.heavy, floats = h.floats || e.float;
+  an.layers.speed = clamp(spd, 0, 1);
+  if (e.dead) an.play('fall', { fade: 0.08, speed: e.type === 'boss' ? 0.9 : 1.5 });
+  else if (st === 'spawn') an.play(floats ? 'float' : 'idle', { fade: 0 });
+  else if (st === 'intro') an.play('roar', { fade: 0.2 });
+  else if (e.stunT > 0) an.play('stagger', { fade: 0.12 });
+  else if (st === 'windup' || anim === 'windup') an.scrub(heavy ? 'windup' : 'clawWind', clamp(e.t / (heavy ? 0.9 : 0.45), 0, 1));
+  else if (st === 'strike' || anim === 'strike') an.play(heavy ? 'slam' : 'claw', { fade: 0.04, speed: heavy ? 1.3 : 2 });
+  else if (st === 'cast' || anim === 'cast') an.play(e.type === 'boss' ? 'castUp' : 'castLoop', { fade: 0.15 });
+  else if (h.flash > 0.55 && e.type !== 'boss') an.play('hurt', { fade: 0.03, restart: h.flash > 0.95 });
+  else if (floats) an.play('float', { fade: 0.3 });
+  else if (spd > 0.12) an.play(heavy || spd < 0.55 ? 'walk' : 'run', { fade: 0.2, speed: 0.7 + clamp(spd, 0, 1.2) * (heavy ? 0.6 : 0.7) });
+  else an.play('idle', { fade: 0.3 });
+  tickActor(h, dt);
+  if (floats && !e.dead) h.root.position.y += 0.35 + Math.sin(S.t * 2.2 + (e.ph || 0)) * 0.12;
+}
+
 /* ---------------- waves ---------------- */
 function makeWaves(era, chamber) {
   const nWaves = chamber === 0 ? 2 : 3, waves = [];
@@ -661,6 +686,7 @@ export function update(rdt) {
       e.deadT += dt;
       if (e.type === 'boss' && e.boss === 'storm') { e.h.root.position.y -= dt * 2; e.h.root.scale.multiplyScalar(1 - dt * 0.5); }
       else if (e.h.isMakara) animateMakara(e.h, S.t, { dead: Math.min(1, e.deadT) });
+      else if (e.h.isFoe) foeAnim(e, dt, 0);
       else animate(e.h, { t: S.t, dead: Math.min(1, e.deadT * 2.5), float: e.float });
       if (e.deadT > 0.6) e.h.root.position.y -= dt * 1.5;
       if (e.deadT > (e.type === 'boss' ? 2.5 : 1.3)) { removeEnemy(e); S.enemies.splice(i, 1); }
@@ -674,6 +700,7 @@ export function update(rdt) {
       if (e.t > 0 && Math.random() < 0.6) parts.emit(e.x + rand(-0.6, 0.6), 0.2, e.z + rand(-0.6, 0.6), { color: [0.6, 0.2, 1], speed: 0.5, lift: 3, grav: 0, life: 0.6, size: 0.4 });
       e.h.root.position.set(e.x, lerp(-2.2, 0, clamp(e.t / 0.7, 0, 1)), e.z);
       e.face = Math.atan2(p.x - e.x, p.z - e.z); e.h.root.rotation.y = e.face;
+      if (e.h.isFoe) foeAnim(e, dt, 0);
       if (e.t >= 0.9) { e.state = 'chase'; e.t = 0; scene.remove(e.portal); e.portal = null; }
       continue;
     }
@@ -692,6 +719,7 @@ export function update(rdt) {
     const spd = Math.hypot(e.vx, e.vz) / Math.max(1, e.spd);
     if (e.h.isStorm) animateStorm(e.h, S.t, { cast: e.anim === 'cast', windup: e.anim === 'windup' ? 1 : 0 });
     else if (e.h.isMakara) animateMakara(e.h, S.t, { cast: e.anim === 'cast', windup: e.anim === 'windup' });
+    else if (e.h.isFoe) foeAnim(e, dt, spd);
     else {
       const st2 = e.state, an = e.anim;
       animate(e.h, {
@@ -774,7 +802,8 @@ const camTmp = new THREE.Vector3(), lookTmp = new THREE.Vector3();
 export function updateCamera(dt) {
   const p = S.p; if (!p) return;
   const aspect = window.innerWidth / window.innerHeight;
-  const back = aspect < 1.5 ? 9 : 7.4, up = aspect < 1.5 ? 11 : 9.4;
+  const tall = S.boss && !S.boss.dead && S.boss.h.isFoe ? 1 : 0;   // a giant boss: pull back so his head stays in frame
+  const back = (aspect < 1.5 ? 9 : 7.4) + tall * 1.4, up = (aspect < 1.5 ? 11 : 9.4) + tall * 0.8;
   let fx = p.x, fz = p.z;
   if (S.boss && !S.boss.dead && S.phase !== 'bossintro') { fx = lerp(p.x, S.boss.x, 0.3); fz = lerp(p.z, S.boss.z, 0.3); }
   if (S.phase === 'bossintro' && S.boss) { fx = S.boss.x; fz = S.boss.z + 2; }
@@ -785,7 +814,7 @@ export function updateCamera(dt) {
   camera.position.copy(S.camPos);
   if (S.shake > 0) { camera.position.x += rand(-1, 1) * S.shake * 0.4; camera.position.y += rand(-1, 1) * S.shake * 0.3; S.shake = Math.max(0, S.shake - dt * 2.5); }
   lookTmp.set(S.camPos.x / 0.9 * (S.phase === 'bossintro' ? 1 : 1), S.phase === 'bossintro' ? 3 : 0.6, (S.phase === 'bossintro' ? S.boss.z : S.camPos.z - back));
-  if (S.phase !== 'bossintro') lookTmp.set(fx, 0.6, fz - 0.5);
+  if (S.phase !== 'bossintro') lookTmp.set(fx, 0.6 + tall * 0.9, fz - 0.5);
   camera.lookAt(lookTmp);
 }
 export function getBossInfo() { if (!S.boss || S.boss.dead && S.boss.deadT > 1) return null; const b = ERAS[S.run.era % NERA].boss; return { name: b.name + ' · ' + b.title, hp: S.boss.hp, max: S.boss.maxHp }; }

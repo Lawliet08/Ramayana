@@ -81,41 +81,59 @@ The music, a tabla theka and tanpura drone, is made in code with WebAudio, and n
 
 A 3D action roguelite with an original story woven from the Mahabharata and the folklore of Ashwatthama.
 
-After the night massacre at Kurukshetra, Krishna curses Ashwatthama to wander for three thousand years. The gem in his forehead is torn out and shatters into four shards that fall through time. Kali, the demon of the dark age, uses the shards to chain the age to him. Ashwatthama hunts them across four eras, and every time he falls, the wound in his brow opens wider.
+After the night massacre at Kurukshetra, Krishna curses Ashwatthama to wander for three thousand years. The jewel in his forehead is torn out and breaks into six pieces that fall through time. Kali, the demon of the dark age, uses the pieces to chain the age to him. Ashwatthama hunts them across six chapters, and every time he falls, the wound in his brow opens wider.
 
-| # | Era | Guardian |
-|---|-----|----------|
-| 1 | Kurukshetra, the night the war ended | Kapala, the Pyre-Born |
-| 2 | Asirgarh Fort, 1601 CE | Vetala-Raja, King of the Cremation Ground |
-| 3 | Bombay in the monsoon | Megha-Asura, the Storm Eater |
-| 4 | The Edge of the Age | Kali, Demon of the Dark Age |
+| # | Chapter | Guardian |
+|---|---------|----------|
+| 1 | Kurukshetra, a year after the war | Kapala, the Pyre-Born |
+| 2 | Dvaraka, the drowning city | Makara, Beast of the Drowned City |
+| 3 | Ujjain, the king and the corpse | Vetala-Raja, King of the Cremation Ground |
+| 4 | Asirgarh Fort, 1601 CE | Brahmarakshasa, the Fallen Teacher |
+| 5 | Bombay in the monsoon | Megha-Asura, the Storm Eater |
+| 6 | The Edge of the Age | Kali, Demon of the Dark Age |
 
+- **Story:** a six-scene prologue (Duryodhana broken by the lake on the eighteenth night, the owl among the crows, the night raid, the curse, Kali, the long wandering), then cutscenes before and after every chapter, including memories of the lie that killed Drona and of the rice water his mother gave him for milk. The cast includes Kripa, Krishna, old Arjuna at Dvaraka, King Vikramaditya, Ira across two centuries, and Kali. Tap to advance a line; the Skip button jumps past a scene.
 - **Combat:** move with the left thumb. Tap **ATTACK** for a 3-hit sword combo that aims itself at the nearest foe. **DASH** passes through anything. **ASTRA** fires when its ring is full.
-- **Enemies:** pretas lunge, dakinis charge along a red line, vetalas shoot from a distance, and rakshasas slam a red circle. Watch the red markings on the ground and dash out of them.
+- **Enemies:** pretas lunge, dakinis charge along a red line, vetalas shoot from a distance, the drowned crowd in, and rakshasas slam a red circle. Watch the red markings on the ground and dash out of them.
 - **The wound:** you cannot die. Each fall costs a wound and you rise again with a burst that throws enemies back. Four wounds lose the run.
 - **Blessings:** after every chamber, choose 1 of 3 blessings. There are 14, including Agneyastra, Varunastra, Narayanastra, Sammohana, Brahmashirsha, Drona's Teaching, Rudra's Fury and Karna's Resolve, so every run builds differently.
-- **The shrine at Asirgarh:** shards you collect buy permanent upgrades. Clearing an era unlocks the next.
+- **The shrine at Asirgarh:** shards you collect buy permanent upgrades. Clearing a chapter unlocks the next.
 - **Endless Wandering:** unlocks after the ending, with a best-chamber record.
 - **Share:** the run-over and victory screens have a Share button that opens the Android share sheet.
 
 Keyboard in a browser: WASD or arrows to move, J or Space to attack, K or Shift to dash, L or E for the astra, P or Esc to pause.
 
-The game is built with [Three.js](https://threejs.org). Every model, the scenery, the music and the sound effects are made in code, so the APK is under 200 KB. The source is in `undying/web/src/`:
+### Characters
+
+The people, enemies and bosses are skinned 3D models built in Blender from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base body (CC0), dressed by code in `undying/blender/` (crowns, hair, saris, armour, garlands, wings, extra arms, weapons) and animated in the game by a small keyframe animator. Ashwatthama's three looks (the boy, the young warrior and the undying wanderer) follow reference sheets; the rest of the cast are interim designs from written briefs, to be redone the same way as their sheets arrive. The Makara and the storm are still built from simple shapes in code.
+
+The game runs on [Three.js](https://threejs.org); the scenery, the music and the sound effects are made in code. The source is in `undying/web/src/`:
 
 | File | Contents |
 |------|----------|
-| `story.js` | Story, eras, blessings and upgrades |
+| `story.js` | Story, chapters, blessings and upgrades |
+| `scenes.js` | The cutscenes: cast, sets, camera shots and lines |
+| `cutscene.js` | The cutscene player |
 | `engine.js` | Renderer, input, synthesized audio and particles |
-| `models.js` | Characters and bosses |
-| `world.js` | The four arenas |
+| `assets.js` | Loads the packed character models |
+| `anim.js` | Poses, animation clips and the animator |
+| `actors.js` | Characters, enemies and bosses built from the pack |
+| `models.js` | The procedural creatures, effects and fallbacks |
+| `world.js` | The six arenas |
 | `combat.js` | Combat and enemy AI |
 | `ui.js` | HUD and overlays |
-| `main.js` | Game flow, screens and story cinematics |
+| `main.js` | Game flow and screens |
 
 To rebuild the bundle in the Android assets, run:
 
 ```bash
 cd undying/web && npm install && npm run build
+```
+
+To rebuild the character pack (`undying/web/assets/models.bin`) you need Python with the `bpy` module (Blender 5 as a Python package) and a checkout of the MakeHuman repository; set `MH_DATA` to its `makehuman/data` folder. The arguments are the output file and, optionally, the characters to build:
+
+```bash
+python undying/blender/build_models.py undying/web/assets/models.bin
 ```
 
 ## Project layout

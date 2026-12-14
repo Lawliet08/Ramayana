@@ -55,7 +55,7 @@ function act(id, o) {
 }
 function headPos(st, out) {
   const b = st.a.bones.head;
-  if (b) { b.getWorldPosition(out); out.y += 0.06; } else out.set(st.x, st.y + st.a.height * 0.93, st.z);
+  if (b) { b.getWorldPosition(out); out.y += 0.06 * (st.a.m?.scale || 1); } else out.set(st.x, st.y + st.a.height * 0.93, st.z);
   return out;
 }
 
@@ -75,7 +75,7 @@ function shotAt(s, k, P, L) {
   if (s.pos) { P.fromArray(s.pos); L.fromArray(s.look || [0, 1.2, 0]); if (s.to) P.lerp(tA.fromArray(s.to), k); if (s.lookTo) L.lerp(tA.fromArray(s.lookTo), k); return; }
   const A = cs.actors[s.a], B = cs.actors[s.b];
   if (!A) { P.set(0, 3, 10); L.set(0, 1.2, 0); return; }
-  const side = s.side || 1, dist = s.dist || 1, f = fwd(A, V()), r = V().crossVectors(up, f).multiplyScalar(-side);
+  const side = s.side || 1, dist = (s.dist || 1) * Math.max(1, A.a.m?.scale || 1), f = fwd(A, V()), r = V().crossVectors(up, f).multiplyScalar(-side);   // giants need the camera further off
   const H = headPos(A, V()), base = V().set(A.x, A.y, A.z), hgt = A.a.height;
   const push = 1 - 0.1 * k;
   const hf = headFwd(A, V()), lying = Math.abs(hf.y) > 0.75;
@@ -95,7 +95,7 @@ function shotAt(s, k, P, L) {
       const HB = headPos(B, V()), ab = V().subVectors(HB, H); ab.y = 0; const dAB = Math.max(0.5, ab.length()); ab.normalize();
       const n = V().crossVectors(up, ab).multiplyScalar(side);
       if (s.type === 'two') { const mid = V().addVectors(H, HB).multiplyScalar(0.5); P.copy(mid).addScaledVector(n, Math.max(2.3, dAB * 1.25) * dist * push).addScaledVector(up, 0.15 + (s.h || 0)); L.copy(mid).addScaledVector(up, -0.12); }
-      else { P.copy(H).addScaledVector(ab, -0.85 * dist).addScaledVector(n, 0.42).addScaledVector(up, 0.12 + (s.h || 0)); L.copy(HB).addScaledVector(up, -0.05); }
+      else { P.copy(H).addScaledVector(ab, -0.85 * dist).addScaledVector(n, 0.42 * dist).addScaledVector(up, 0.12 + (s.h || 0)); L.copy(HB).addScaledVector(up, -0.05); }
       break;
     }
     default: P.copy(base).addScaledVector(f, 6).addScaledVector(up, 2.5); L.copy(base).addScaledVector(up, 1.2);

@@ -15,7 +15,7 @@ export const SCENES = {
     cast: { dur: { m: 'duryodhana', at: [0.8, 0], face: 90, clip: 'lie' }, ash: { m: 'ash_young', at: [-1.1, 0.75], face: 200, clip: 'kneel' }, kripa: { m: 'kripa', at: [0.6, -1.6], face: -30, clip: 'armsCrossed' } },
     beats: [
       { cam: { pos: [7, 4.5, 9], look: [0, 0.4, -1], to: [4.5, 2.6, 6.5], dur: 9 }, text: 'Kurukshetra, the eighteenth night. Eighteen armies marched onto this field. By dusk, the war was over.' },
-      { cam: 'high:dur', text: 'Of the hundred Kaurava brothers, one still breathes. Bhima broke Duryodhana\'s thighs with a blow below the waist, a blow no warrior may strike, and left him by the lake to die.' },
+      { cam: { pos: [2.6, 3.0, 3.6], look: [0.2, 0.25, -0.4], to: [2.0, 2.6, 3.0], dur: 9 }, text: 'Of the hundred Kaurava brothers, one still breathes. Bhima broke Duryodhana\'s thighs with a blow below the waist, a blow no warrior may strike, and left him by the lake to die.' },
       { cam: 'close:dur', who: 'Duryodhana', text: '"Ashwatthama. You came."' },
       { cam: 'close:ash', who: 'Ashwatthama', text: '"They killed my father with a lie, and you with a foul blow. They will not sleep easy tonight."' },
       { cam: 'two:ash:dur', who: 'Duryodhana', text: '"Then take what is left of my army. Kripa, Kritavarma and you. Three men."' },
@@ -142,7 +142,7 @@ export const SCENES = {
       { cam: 'low:vr', who: 'Vetala-Raja', text: '"Here is my riddle, undying man. A father is killed by a lie. His son kills the liar\'s children as they sleep."' },
       { cam: 'close:vr', who: 'Vetala-Raja', text: '"Is the son a hero, or a demon? Answer truly, or your head bursts into a thousand pieces."' },
       { cam: 'close:ash', who: 'Ashwatthama', text: '"...A demon."' },
-      { cam: 'ots:vr:ash', who: 'Ashwatthama', do: { ash: 'stand' }, text: '"His father would have been ashamed of him. I am ashamed of him."' },
+      { cam: { pos: [-2.4, 1.7, -3.2], look: [0, 1.45, 3], to: [-2.0, 1.6, -2.4], dur: 7 }, who: 'Ashwatthama', do: { ash: 'stand' }, text: '"His father would have been ashamed of him. I am ashamed of him."' },
       { cam: 'low:vr', who: 'Vetala-Raja', fx: 'shake', do: { ash: 'guard' }, text: '"A true answer! How I hate a true answer!"' },
     ],
   },

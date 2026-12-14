@@ -24,6 +24,19 @@ export function makeHeroActor(name = 'ash') {
   return a;
 }
 
+// An enemy or boss from the pack, with the handle combat expects of the old procedural bodies:
+// root, spec.scale (size relative to the old 1.95 m humanoid, for collision and effects), mats, flash, body (where the aura hangs).
+export function makeFoeActor(name, o = {}) {
+  const a = makeActor(name, o);
+  const info = a.m.info;
+  a.spec = { scale: a.height / 1.95, legs: !info.floats, hunch: info.hunch || 0 };
+  a.body = a.bones.chest;
+  a.floats = !!info.floats;
+  a.isFoe = true;
+  if (info.hunch) a.an.layers.hunch = info.hunch;
+  return a;
+}
+
 export function tickActor(a, dt) {
   a.an.update(dt);
   setFlash(a.m, a.flash, a.flashColor);
