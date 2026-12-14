@@ -211,8 +211,9 @@ def build_mh(name, spec):
     props = [mh_prop(body, kind, bone) for kind, bone in spec.get('props', [])]
     out = dict(kind='humanoid', bones=bones, mesh=data, props=props, pts=pts, height=round(body.height, 4),
                colors=colors, glow=spec.get('glowI', 1.6), floats=bool(spec.get('floats', False)))
-    if spec.get('scale'):
-        out['scale'] = spec['scale']
+    for k in ('scale', 'hunch'):
+        if spec.get(k):
+            out[k] = spec[k]
     return out
 
 

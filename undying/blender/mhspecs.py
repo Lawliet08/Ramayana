@@ -68,3 +68,5 @@ MH = {
 
 from mhspecs2 import CAST as _CAST   # the rest of the cast
 MH.update(_CAST)
+from mhspecs3 import FOES as _FOES   # enemies and bosses
+MH.update(_FOES)

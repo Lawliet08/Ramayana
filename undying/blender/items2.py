@@ -813,11 +813,19 @@ def shroud(acc, body, surf, color, top=None, drop=0.85, segs=28, rows=14, rag=0.
     fd = hexrgb(fade) if fade else base * 0.45
     rng = np.random.default_rng(seed)
 
+    # measure the trunk only: hands hanging at the hips must not push the shroud out into a bucket
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    armw = sum(body.W[:, body.gi[n]] for n in ('armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'arm2L', 'fore2L', 'hand2L',
+                                                'arm2R', 'fore2R', 'hand2R') if n in body.gi)
+    tris = surf.tris[armw[surf.tris].max(1) < 0.25]
+    bvh = BVHTree.FromPolygons([tuple(p) for p in body.v], tris.tolist(), all_triangles=True)
+
     def body_r(y, a):
         d = np.array([math.sin(a), 0, math.cos(a)])
         o = np.array([0, y, zc])
-        hit = surf.ray(o + d * 0.6, -d, 0.6)
-        return None if hit is None else float(np.linalg.norm((hit[0] - o)[[0, 2]]))
+        hit = bvh.ray_cast(Vector(tuple(o + d * 0.6)), Vector(tuple(-d)), 0.6)
+        return None if hit[0] is None else float(np.linalg.norm((np.array(hit[0]) - o)[[0, 2]]))
     teeth = rag * (0.3 + 0.7 * rng.random(segs)) * (0.5 + 0.5 * np.sin(np.arange(segs) * 2.3) ** 2)
     r_top = [(body_r(y0, 2 * math.pi * s / segs) or 0.14) + gap for s in range(segs)]
     V, C, W = [], [], []
@@ -828,10 +836,10 @@ def shroud(acc, body, surf, color, top=None, drop=0.85, segs=28, rows=14, rag=0.
             yy = y0 - drop * t - teeth[s] * smoothstep(0.55, 1.0, t)
             cz = zc - back * drop * t * t
             rr = r_top[s] * (1 + bulge * math.sin(math.pi * min(t * 1.6, 1))) * (1 - taper * t ** 1.4)
-            if t < 0.6 and yy > getattr(body, 'cut_y', -1.0):
-                hb = body_r(yy, a)
-                if hb is not None:
-                    rr = max(rr, hb + gap)
+            if t < 0.6 and yy > getattr(body, 'cut_y', -1.0) - 0.04:
+                hs = [r for r in (body_r(yy + dy, a) for dy in (-0.04, -0.02, 0.0, 0.02, 0.04)) if r is not None]
+                if hs:   # clear the body between this row and the next, not just at the row itself
+                    rr = max(rr, max(hs) + gap * 1.5)
             fold = 0.012 * t * math.sin(a * 9 + t * 3)
             V.append([math.sin(a) * (rr + fold), yy, cz + math.cos(a) * (rr + fold)])
             C.append(mix(base, fd, t ** 1.3) * (0.86 + 0.14 * math.sin(a * 9 + t * 3)))
@@ -852,7 +860,14 @@ def garland(acc, body, surf, kind='flowers', drop=None, gap=0.012, colors=('#E89
             r=0.012, every=0.017, skull_r=0.03, double=True, leaves='#3A6A2A', bone='#D8CFB8', socket='#1A1210'):
     """A long garland round the neck hanging in a U down the front: flowers (vanamala) or skulls."""
     h = body.heads; lv = O.levels(body)
-    yb = (lv['knee'] + 0.08) if drop is None else drop
+    if drop is None:
+        yb = lv['knee'] + 0.08
+    elif isinstance(drop, str):
+        yb = lv[drop]
+    elif isinstance(drop, (tuple, list)):   # (level, offset)
+        yb = lv[drop[0]] + drop[1]
+    else:
+        yb = drop
     nk = h['neck']
     zf = 0.35
 
