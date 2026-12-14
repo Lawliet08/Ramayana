@@ -253,12 +253,46 @@ export function makeBoss(type) {
     h = makeHumanoid({ skin: '#3a2e2a', skinEmissive: '#ff4a08', skinEI: 0.22, cloth: '#3a1a10', cloth2: '#1a0a08', bulk: 1.9, horns: true, hornColor: '#2a1a14', tusks: true, eyes: '#ffb000', weapon: 'mace', weaponGlow: '#ff4000', weaponScale: 1.5, scale: 2.5, garland: true, crown: '#ff7a20', spiky: true, bracers: '#ff7a20' });
   } else if (type === 'vetala') {
     h = makeHumanoid({ skin: '#e0d8c4', cloth: '#3a2a3a', cloth2: '#1a101a', bulk: 1.1, legs: false, wings: '#2a1630', eyes: '#ff2020', hair: 'long', hairColor: '#f0ece4', claws: true, crown: '#c0c8d0', scale: 2.3, longArms: true });
+  } else if (type === 'brahma') {
+    h = makeHumanoid({ skin: '#5a6a7a', cloth: '#b89050', cloth2: '#6a5030', bulk: 1.0, legs: false, arms: 2, eyes: '#40d8ff', hair: 'bun', hairColor: '#e8e8e0', crown: '#40d8ff', scale: 2.1, sash: '#e8e0d0' });
+  } else if (type === 'makara') {
+    h = makeMakaraBody();
   } else if (type === 'storm') {
     h = makeStormBody();
   } else {
     h = makeHumanoid({ skin: '#2a2436', skinEmissive: '#6a10c0', skinEI: 0.3, cloth: '#14101c', cloth2: '#0a0810', bulk: 1.5, horns: true, hornColor: '#0a0a10', eyes: '#ff3a3a', crown: '#9040ff', spiky: true, arms: 2, weapon: 'trident', cloak: '#1a0a20', scale: 2.7, armor: '#2a2236', bracers: '#9040ff' });
   }
   return h;
+}
+
+/* Makara: a sea-beast of the drowned city, crocodile body, elephant trunk, fish tail. Shares the humanoid interface. */
+function makeMakaraBody() {
+  const mats = [];
+  const sk = lambert('#2a5a5a', { emissive: '#06201e', emissiveIntensity: 0.6 }); mats.push(sk);
+  const belly = lambert('#8aa890'); mats.push(belly);
+  const fin = lambert('#3a8a8a', { side: THREE.DoubleSide }); mats.push(fin);
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.position.y = 1.2;
+  const segs = [];
+  for (let i = 0; i < 9; i++) {
+    const r = i < 3 ? 1.0 - i * 0.05 : 0.9 - (i - 3) * 0.12;
+    const s = mesh(G.ico(r, 1), sk, 0, 0, -i * 0.95, body); s.scale.set(1.1, 0.75, 1.0);
+    mesh(G.ico(r * 0.8, 1), belly, 0, -r * 0.35, 0, s).scale.set(1, 0.6, 1);
+    for (let k = 0; k < 2; k++) mesh(G.cone(0.14, 0.5, 4), fin, 0, r * 0.72, (k - 0.5) * 0.45, s);
+    segs.push(s);
+  }
+  const tail = mesh(G.cone(0.9, 1.6, 4), fin, 0, 0, -9.2, body); tail.rotation.x = -Math.PI / 2; tail.scale.set(1.8, 1, 0.25);
+  const head = new THREE.Group(); head.position.set(0, 0.2, 1.1); body.add(head);
+  mesh(G.ico(0.95, 1), sk, 0, 0, 0, head).scale.set(1.1, 0.8, 1.3);
+  const jaw = mesh(G.box(1.1, 0.25, 1.6), belly, 0, -0.45, 0.8, head);
+  const trunk = new THREE.Group(); trunk.position.set(0, 0.2, 1.2); head.add(trunk);
+  for (let k = 0; k < 6; k++) mesh(G.cyl(0.26 - k * 0.03, 0.28 - k * 0.03, 0.42, 7), sk, 0, -k * 0.36, k * 0.12, trunk).rotation.x = 0.35;
+  for (const sx of [1, -1]) { const tk = mesh(G.cone(0.08, 0.7, 5), smat('#e8e0c8'), sx * 0.4, -0.3, 1.1, head); tk.rotation.x = 1.9; }
+  const eyeM = new THREE.MeshBasicMaterial({ color: '#7affe8' });
+  for (const sx of [1, -1]) { mesh(G.ico(0.11, 0), eyeM, sx * 0.55, 0.35, 0.65, head); const g = glowSprite('#5affe0', 0.7, 0.8); g.position.set(sx * 0.55, 0.35, 0.72); head.add(g); }
+  const legs = [];
+  const torso = new THREE.Group(); body.add(torso);
+  for (const m of mats) m.userData.e0 = m.emissive.clone();
+  return { root, body, torso, head, hips: null, arms: [], legs, cloak: null, wings: null, weapon: null, mats, spec: { legs: false, hunch: 0, scale: 1.6 }, flash: 0, segs, jaw, trunk, isMakara: true };
 }
 
 /* Megha-Asura: a living storm cloud with lightning arms. Shares the humanoid interface. */
@@ -286,6 +320,15 @@ function makeStormBody() {
   }
   const light = new THREE.PointLight('#7ac8ff', 6, 14, 2); light.position.set(0, 0, 1.5); body.add(light);
   return { root, body, torso, head, hips: null, arms, legs: [], cloak: null, wings: null, weapon: null, mats, spec: { legs: false, hunch: 0, storm: true }, flash: 0, light, isStorm: true };
+}
+export function animateMakara(h, t, a) {
+  h.body.position.y = 0.95 + Math.sin(t * 1.3) * 0.12 - (a.dead || 0) * 1.4;
+  h.body.rotation.z = (a.dead || 0) * 1.1;
+  h.segs.forEach((s, i) => { s.position.x = Math.sin(t * 2.2 - i * 0.6) * 0.3 * (i / 8 + 0.2); s.rotation.y = Math.cos(t * 2.2 - i * 0.6) * 0.18; });
+  h.jaw.rotation.x = (a.cast || a.windup) ? 0.4 : 0.05 + Math.sin(t * 2) * 0.04;
+  h.trunk.rotation.x = Math.sin(t * 1.7) * 0.25 + (a.windup ? -0.7 : 0);
+  if (h.flash > 0) { for (const m of h.mats) m.emissive.setRGB(h.flash, h.flash * 0.9, h.flash * 0.8); h.flashWas = true; }
+  else if (h.flashWas) { for (const m of h.mats) m.emissive.copy(m.userData.e0 || new THREE.Color(0)); h.flashWas = false; }
 }
 export function animateStorm(h, t, a) {
   h.body.position.y = 3.2 + Math.sin(t * 1.4) * 0.3;

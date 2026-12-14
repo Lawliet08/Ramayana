@@ -9,6 +9,8 @@ function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 
 
 export const LOOK = [
   { sky: ['#120404', '#7a1e0c', '#e0602a'], fog: '#3a1006', fogD: 0.022, hemi: ['#ffb88a', '#4a2010', 1.9], sun: ['#ffc090', 2.2, [-12, 20, -8]], ground: ['#6a4430', '#5a3826', '#7a5034'], floor: '#6a4632', root: 49 },
+  { sky: ['#1a2440', '#c0604a', '#ffb070'], fog: '#5a4450', fogD: 0.016, hemi: ['#ffd8b8', '#3a5060', 1.7], sun: ['#ffb070', 2.4, [26, 12, -30]], ground: ['#8a7a66', '#7a6a58', '#9a8a72'], floor: '#8c7c68', root: 52 },
+  { sky: ['#04040a', '#181030', '#4a2630'], fog: '#160e1a', fogD: 0.028, hemi: ['#a098d8', '#2a1a1a', 1.5], sun: ['#b8c0ff', 1.5, [10, 20, 8]], ground: ['#3a3229', '#2f2820', '#463b30'], floor: '#40362c', root: 50 },
   { sky: ['#0e1630', '#4a4a78', '#e89a6a'], fog: '#4a4a66', fogD: 0.02, hemi: ['#c8d4ff', '#4a4038', 1.35], sun: ['#ffd8b0', 2.0, [14, 18, -14]], ground: ['#6a6058', '#57504a', '#7a7064'], floor: '#6e6458', root: 55 },
   { sky: ['#03050c', '#12182c', '#3a3050'], fog: '#141a2a', fogD: 0.024, hemi: ['#9ab0ff', '#2a2a34', 1.7], sun: ['#c0ccff', 1.6, [8, 20, 10]], ground: ['#3a3c42', '#2e3036', '#46484e'], floor: '#5a5c62', root: 46 },
   { sky: ['#050208', '#2a0830', '#7a1040'], fog: '#1a0620', fogD: 0.022, hemi: ['#d0a0ff', '#2a1430', 1.7], sun: ['#ff8090', 1.8, [-10, 18, 12]], ground: ['#2e2636', '#262030', '#3a3044'], floor: '#342c3e', root: 41 },
@@ -233,7 +235,45 @@ export function buildEra(era, chamber, opts = {}) {
     for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + r(), d = R + 0.5 + r() * 3; banner(grp, Math.cos(a) * d, Math.sin(a) * d, bcol[i % 5], fx); }
     for (let i = 0; i < 2; i++) { const [x, z] = spot(5, 11); colliders.push(rock(grp, x, z, 0.9 + r() * 0.5, '#5a4232')); }
     world.emitters.push({ kind: 'embers', rate: lowFx ? 20 : 45 });
-  } else if (era === 1) {
+  } else if (era === 1) {   // Dvaraka: a plaza of the drowning city, the sea closing in
+    grp.add(stars(120, '#ffe0d0', 1));
+    const sunG = glowSprite('#ffa060', 50, 0.85); sunG.position.set(40, 7, -120); grp.add(sunG);
+    const sea = mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: '#24505e', emissive: '#10303c', emissiveIntensity: 0.5 }), 0, -0.3, 0, grp);
+    sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.castShadow = false;
+    const glint = mesh(new THREE.PlaneGeometry(14, 120), new THREE.MeshBasicMaterial({ color: '#ffb070', transparent: true, opacity: 0.22, depthWrite: false }), 30, -0.28, -70, grp);
+    glint.rotation.x = -Math.PI / 2; glint.rotation.z = -0.25; glint.castShadow = false;
+    const floor = mesh(new THREE.CylinderGeometry(R + 0.8, R + 1.6, 0.8, 48), smat(L.floor), 0, -0.38, 0, grp); floor.receiveShadow = true;
+    for (let i = 0; i < 36; i++) { const a = (i / 36) * TAU; const st = mesh(G.box(2.4, 0.16, 1.1), smat(i % 2 ? '#9a8a74' : '#857560'), Math.cos(a) * (R + 0.4), 0.06, Math.sin(a) * (R + 0.4), grp); st.rotation.y = -a + Math.PI / 2; st.receiveShadow = true; }
+    const foam = mesh(new THREE.RingGeometry(R + 1.5, R + 2.6, 56), new THREE.MeshBasicMaterial({ color: '#e8f4f8', transparent: true, opacity: 0.3, depthWrite: false }), 0, -0.24, 0, grp);
+    foam.rotation.x = -Math.PI / 2; foam.castShadow = false;
+    fx.push((dt, t) => { foam.material.opacity = 0.18 + Math.sin(t * 1.3) * 0.12; foam.scale.setScalar(1 + Math.sin(t * 1.3) * 0.02); sea.position.y = -0.3 + Math.sin(t * 0.7) * 0.06; });
+    const stone = smat('#b8a68a'), gold = smat('#c89a40');
+    // broken colonnade on the rim, chhatri pavilions and a palace sinking into the sea
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU + 0.12, d = R + 0.7, h = r() < 0.35 ? 1 + r() * 1.5 : 4.2; const c = mesh(G.cyl(0.32, 0.38, h, 8), stone, Math.cos(a) * d, h / 2, Math.sin(a) * d, grp); if (h > 4) mesh(G.box(0.9, 0.3, 0.9), stone, 0, h / 2 + 0.15, 0, c); }
+    const chhatri = (x, z, s, tilt) => { const g = new THREE.Group(); g.position.set(x, -0.3, z); g.scale.setScalar(s); g.rotation.z = tilt; grp.add(g); for (const [px, pz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) mesh(G.cyl(0.14, 0.16, 2.4, 6), stone, px, 1.2, pz, g); mesh(G.box(2.6, 0.3, 2.6), stone, 0, 2.5, 0, g); mesh(G.sph(1.1, 12, 6), gold, 0, 2.7, 0, g).scale.y = 0.9; mesh(G.cone(0.12, 0.7, 6), gold, 0, 3.9, 0, g); };
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + 0.5 + r() * 0.3, d = R + 6 + r() * 10; chhatri(Math.cos(a) * d, Math.sin(a) * d, 1 + r() * 0.7, (r() - 0.5) * 0.4); }
+    const pal = new THREE.Group(); pal.position.set(-10, -2.5, -42); pal.rotation.set(0.06, 0.4, -0.12); grp.add(pal);
+    mesh(G.box(22, 8, 10), stone, 0, 4, 0, pal); mesh(G.box(16, 4, 8), stone, 0, 10, 0, pal);
+    for (const x of [-8, 0, 8]) { mesh(G.sph(3, 14, 8), gold, x, 12.5, 0, pal); mesh(G.cone(0.4, 3, 6), gold, x, 16, 0, pal); }
+    for (let i = 0; i < 4; i++) { const [x, z] = spot(5, 10); const h = 0.9 + r() * 0.8; const c = mesh(G.cyl(0.4, 0.45, h, 8), stone, x, h / 2, z, grp); c.receiveShadow = true; colliders.push({ x, z, r: 0.55 }); }
+    { const [x, z] = spot(5, 10); const f = mesh(G.cyl(0.38, 0.38, 3.6, 8), stone, x, 0.38, z, grp); f.rotation.z = Math.PI / 2; f.rotation.y = r() * 6; colliders.push({ x, z, r: 1.2 }); }
+    world.emitters.push({ kind: 'spray', rate: lowFx ? 6 : 14 }, { kind: 'mist', rate: lowFx ? 2 : 5 });
+  } else if (era === 2) {   // Ujjain: the cremation ground by the Shipra, under the banyans
+    grp.add(stars(320, '#d8d0ff', 1.1));
+    const moon = glowSprite('#d8e0ff', 26, 0.7); moon.position.set(-40, 55, -110); grp.add(moon);
+    grp.add(ground(L.ground, R, L.floor));
+    const river = mesh(new THREE.PlaneGeometry(200, 26), new THREE.MeshLambertMaterial({ color: '#141c2a', emissive: '#0a0e18', emissiveIntensity: 0.6 }), 0, 0.08, -(R + 16), grp); river.rotation.x = -Math.PI / 2; river.castShadow = false;
+    const ghat = smat('#5a5048');
+    for (let i = 0; i < 5; i++) { const st = mesh(G.box(40, 0.3, 1.2), ghat, 0, 0.15 + (4 - i) * 0.0, -(R + 2.2 + i * 1.2), grp); st.position.y = 0.6 - i * 0.14; st.receiveShadow = true; }
+    const temple = shrine(grp, 14, -(R + 9), fx); temple.scale.setScalar(2.4); temple.rotation.y = -0.5;
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.9 + r() * 0.3; world.fires.push(pyre(grp, Math.cos(a) * (R + 2.2), Math.sin(a) * (R + 2.2), 0.55, fx)); }
+    const shroud = lambert('#d8d0c0');
+    const tree = (x, z, s) => { banyan(grp, x, z, s, fx); for (let k = 0; k < 3; k++) { const a = r() * TAU, d = 1.6 + r() * 1.2; const b = mesh(G.cyl(0.12, 0.05, 1.3, 5), shroud, x + Math.cos(a) * d * s, 3.4 * s, z + Math.sin(a) * d * s, grp); mesh(G.cyl(0.004, 0.004, 1.2, 3), smat('#2a2018'), 0, 1.2, 0, b); const ph = r() * 6; fx.push((dt, t) => { b.rotation.z = Math.sin(t * 0.9 + ph) * 0.12; }); } };
+    tree(-R - 4, 3, 1.15); tree(R + 5, 6, 1.3); tree(-R - 6, -8, 1.0); tree(R + 3, -9, 1.1); tree(2, R + 7, 1.2);
+    for (let i = 0; i < 3; i++) { const [x, z] = spot(4, 10); const pl = mesh(G.box(1.6, 0.35, 1.0), smat('#4a4038'), x, 0.17, z, grp); pl.rotation.y = r() * 6; pl.receiveShadow = true; mesh(G.box(1.4, 0.08, 0.8), smat('#1a1614'), 0, 0.2, 0, pl); colliders.push({ x, z, r: 0.85 }); }
+    { const [x, z] = spot(5, 10); colliders.push(rock(grp, x, z, 0.8, '#4a4440')); }
+    world.emitters.push({ kind: 'embers', rate: lowFx ? 8 : 18 }, { kind: 'mist', rate: lowFx ? 4 : 10 }, { kind: 'fireflies', rate: lowFx ? 2 : 4 });
+  } else if (era === 3) {
     grp.add(stars(250, '#e0e8ff', 1));
     const sunG = glowSprite('#ffb080', 30, 0.7); sunG.position.set(40, 6, -110); grp.add(sunG);
     grp.add(ground(L.ground, R, L.floor));
@@ -252,7 +292,7 @@ export function buildEra(era, chamber, opts = {}) {
     // pyre of the cremation ground, beyond the walls
     for (let i = 0; i < 3; i++) { const g = glowSprite('#ff7a30', 4, 0.5); g.position.set(-25 + i * 8, 1.5, 22 + i * 3); grp.add(g); }
     world.emitters.push({ kind: 'mist', rate: lowFx ? 4 : 10 }, { kind: 'fireflies', rate: lowFx ? 3 : 8 });
-  } else if (era === 2) {
+  } else if (era === 4) {
     grp.add(stars(80, '#8890a0', 1));
     grp.add(ground(['#1a1c22', '#16181c', '#202228'], R + 30, null));
     // rooftop slab with parapet
@@ -320,7 +360,7 @@ export function updateWorld(world, dt, t, focus, parts) {
   if (world.lightning) {
     world.flash = Math.max(0, world.flash - dt * 3);
     if (Math.random() < dt * 0.12) world.flash = 1;
-    world.hemi.intensity = LOOK[2].hemi[2] + world.flash * 2.5 * (Math.random() < 0.7 ? 1 : 0.3);
+    world.hemi.intensity = LOOK[4].hemi[2] + world.flash * 2.5 * (Math.random() < 0.7 ? 1 : 0.3);
   }
   for (const e of world.emitters) {
     let n = e.rate * dt; while (n > 0) { if (Math.random() < n) spawnAmbient(e.kind, focus, parts, world); n -= 1; }
@@ -332,5 +372,9 @@ function spawnAmbient(kind, focus, parts) {
   if (kind === 'embers') parts.emit(x, rand(0, 3), z, { color: [1, 0.45, 0.1], speed: 0.3, lift: 1.2, grav: 0.2, life: 3, size: 0.18, grow: 0, drag: 0.3 });
   else if (kind === 'ash') parts.emit(x, rand(6, 10), z, { color: [0.55, 0.45, 0.6], speed: 0.2, lift: -1, grav: 0, life: 6, size: 0.14, grow: 0, drag: 0 });
   else if (kind === 'fireflies') parts.emit(x, rand(0.5, 2.5), z, { color: [0.9, 1, 0.4], speed: 0.6, grav: 0, life: 3, size: 0.16, grow: 0, drag: 0.2 });
+  else if (kind === 'spray') parts.emit(x, 0.1, z, { color: [0.85, 0.95, 1], speed: 1.2, lift: 2.2, grav: 3, life: 0.9, size: 0.22, grow: 0.3, drag: 0.2 });
   else if (kind === 'mist') parts.emit(x, rand(0.2, 1), z, { color: [0.07, 0.07, 0.09], speed: 0.3, grav: 0, life: 5, size: 4, grow: 0.5, drag: 0.2 });
 }
+
+// set pieces for cutscenes
+export const PROPS = { pyre, chariot, banner, spear, rock, tower, shrine, banyan, statue, wallSeg, waterTank };

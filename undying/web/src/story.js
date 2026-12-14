@@ -1,64 +1,24 @@
 // Story, eras, blessings and upgrades for Ashwatthama: The Undying.
 // An original story woven from the Mahabharata and the folklore of Ashwatthama.
 
-export const PROLOGUE = [
-  { cam: 'pyre', text: 'Kurukshetra, the eighteenth night. The war is lost. Ashwatthama, son of Drona, born with a living gem in his forehead, has done what no warrior should: he has slain the sleeping sons of the Pandavas.' },
-  { cam: 'pyre', text: 'Cornered at dawn, he loosed the Brahmashirsha astra at a child not yet born. Krishna turned it aside, and then turned to him.' },
-  { cam: 'light', speaker: 'Krishna', text: '"Give up the gem. For three thousand years you will wander the earth, unloved and unhealing. You will long for death, and it will not come."' },
-  { cam: 'shards', text: 'The Mani was torn from his brow. But as it left him it shattered, and four shards fell through time. Something in the dark caught them.' },
-  { cam: 'kali', text: 'Kali, the demon of the coming dark age, feeds on what is broken. With the shards he chains the undying man to his age: while Ashwatthama is cursed, the darkness cannot end.' },
-  { cam: 'hero', text: 'So Ashwatthama walks, hunting the shards through the centuries. He cannot die. But every time he falls, the wound in his brow opens a little wider.' },
-];
-
 export const HOWTO = 'Left thumb: move.  Right side: ATTACK (tap for a 3-hit combo), DASH (dodge through anything), ASTRA (when the ring is full).\nWhen you fall you rise again, but the wound deepens. Four wounds and the century is lost.';
 
+// The six chapters. Each guardian holds one of the six pieces of the Mani.
 export const ERAS = [
-  {
-    key: 'kurukshetra', name: 'Kurukshetra', sub: 'The night the war ended',
-    intro: [
-      { text: 'The pyres of eighteen armies still burn across the field. The ashes do not settle. They walk.' },
-      { text: 'From the largest pyre rose Kapala, the Pyre-Born, a rakshasa made of every grudge of the war. In his chest burns the first shard.' },
-    ],
-    boss: { name: 'Kapala', title: 'The Pyre-Born', type: 'pyre' },
-    shardLine: 'The first shard. It is warm, like the brow it was torn from.',
-  },
-  {
-    key: 'asirgarh', name: 'Asirgarh Fort', sub: '1601 CE, before dawn',
-    intro: [
-      { text: 'Villagers near Burhanpur swear that every dawn, before the priest arrives, a fresh flower already lies on the Shiva linga inside Asirgarh fort. A tall stranger with a bleeding brow, they whisper.' },
-      { text: 'Tonight the cremation ground below the walls is restless. The Vetala-Raja, king of the corpse-spirits, hangs from the old banyan, and the second shard swings from his neck.' },
-    ],
-    boss: { name: 'Vetala-Raja', title: 'King of the Cremation Ground', type: 'vetala' },
-    shardLine: 'The second shard. He leaves a flower at the shrine before he goes.',
-  },
-  {
-    key: 'bombay', name: 'Bombay', sub: 'Monsoon, the present day',
-    intro: [
-      { text: 'Twenty million people, and no one looks twice at a tall man with a bandaged forehead asking a shopkeeper for oil for his wound.' },
-      { text: 'But above the rooftops of Girgaon the storm has a hunger. Megha-Asura drinks the lightning, and the third shard glows in the eye of the cloud.' },
-    ],
-    boss: { name: 'Megha-Asura', title: 'The Storm Eater', type: 'storm' },
-    shardLine: 'The third shard. The rain stops for the first time in eleven days.',
-  },
-  {
-    key: 'kaliyuga', name: 'The Edge of the Age', sub: 'Where Kali Yuga ends',
-    intro: [
-      { text: 'Three shards pull him out of time, to the edge where an age ends. The sky is the colour of a bruise. Statues of forgotten kings lie broken in the ash.' },
-      { text: 'Kali waits on a throne of broken things: the demon of the dark age, not to be confused with the goddess Kali. He holds the last shard, and he has been expecting this.' },
-    ],
-    boss: { name: 'Kali', title: 'Demon of the Dark Age', type: 'kali' },
-    shardLine: 'The fourth shard.',
-  },
+  { key: 'kurukshetra', name: 'Kurukshetra', sub: 'A year after the war', boss: { name: 'Kapala', title: 'The Pyre-Born', type: 'pyre' },
+    shardLine: 'The first piece of the Mani. It is warm, like the brow it was torn from.' },
+  { key: 'dvaraka', name: 'Dvaraka', sub: 'The drowning city', boss: { name: 'Makara', title: 'Beast of the Drowned City', type: 'makara' },
+    shardLine: 'The second piece. It tastes of salt, and of a city that is gone.' },
+  { key: 'ujjain', name: 'Ujjain', sub: 'The king and the corpse', boss: { name: 'Vetala-Raja', title: 'King of the Cremation Ground', type: 'vetala' },
+    shardLine: 'The third piece. The riddle stays with him longer than the wound.' },
+  { key: 'asirgarh', name: 'Asirgarh Fort', sub: '1601 CE, the siege', boss: { name: 'Brahmarakshasa', title: 'The Fallen Teacher', type: 'brahma' },
+    shardLine: 'The fourth piece. He leaves a flower at the shrine before he goes.' },
+  { key: 'bombay', name: 'Bombay', sub: 'Monsoon, the present day', boss: { name: 'Megha-Asura', title: 'The Storm Eater', type: 'storm' },
+    shardLine: 'The fifth piece. The rain stops for the first time in eleven days.' },
+  { key: 'kaliyuga', name: 'The Edge of the Age', sub: 'Where Kali Yuga ends', boss: { name: 'Kali', title: 'Demon of the Dark Age', type: 'kali' },
+    shardLine: 'The sixth piece. The jewel is whole.' },
 ];
-
-export const ENDING = [
-  { cam: 'gem', text: 'The fourth shard rings against the other three. The Mani is whole again, and it burns in Ashwatthama\'s hands like a second sun.' },
-  { cam: 'gem', text: 'Kali falls back into the dark he came from. For the first time in three thousand years, the wound stops bleeding.' },
-  { cam: 'light', text: 'Then the sound of a flute, and a light walks out of the dawn.' },
-  { cam: 'light', speaker: 'Krishna', text: '"Set it back in your brow and you will be healed. Or carry it to someone who has not yet been born."' },
-  { cam: 'hero', text: 'Ashwatthama looks at the gem for a long time. Then he wraps it in a strip of cloth, and walks on.' },
-  { cam: 'hero', text: 'It is said that at the end of this age a rider on a white horse will need a teacher of arms, and that in the age after, an undying man will sit among the seven great sages. The wandering was the way home.' },
-];
+export const LAST_ERA = ERAS.length - 1;
 
 // Blessings offered after each chamber. max = how many times it can stack.
 export const BOONS = [

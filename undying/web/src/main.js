@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { renderer, scene, camera, input, pollKeys, clearPresses, initAudio, audio, setMuted, SFX, musicTick, musicSet, store, quality, setQuality, rand, lerp, TAU, share } from './engine.js';
 import { S, parts, newRun, spawnPlayer, startChamber, beginBossFight, openPortal, applyBoon, boonChoices, update, clearActors, getBossInfo, lvl, stats, hurtEnemy } from './combat.js';
 import { buildEra, clearWorld, updateWorld, ARENA_R, LOOK } from './world.js';
-import { makeHero, makeHumanoid, makeBoss, animate, glowSprite, mesh, G } from './models.js';
-import { PROLOGUE, HOWTO, ERAS, ENDING, BOONS, UPGRADES, DEATH_LINES, RUN_LOST } from './story.js';
+import { HOWTO, ERAS, LAST_ERA, BOONS, UPGRADES, DEATH_LINES, RUN_LOST } from './story.js';
+import { SCENES, PROLOGUE_SCENES, CHAPTER_SCENES } from './scenes.js';
+import { playCutscene, updateCutscene, cutsceneTap, endCutscene, cutsceneOn } from './cutscene.js';
 import * as UI from './ui.js';
 import { makeHeroActor, tickActor } from './actors.js';
 
@@ -12,100 +13,62 @@ const $ = UI.$;
 let state = 'title';
 const meta = {
   shards: store.get('shards', 0), up: store.get('upgrades', {}), unlocked: store.get('unlocked', 0), cleared: store.get('cleared', []),
-  years: store.get('years', 0), runs: store.get('runs', 0), bestDepth: store.get('bestDepth', 0), seenPrologue: store.get('seenPrologue', false), seenEra: store.get('seenEra', []), finished: store.get('finished', false),
+  years: store.get('years', 0), runs: store.get('runs', 0), bestDepth: store.get('bestDepth', 0), seenPrologue: store.get('seenPrologue', false), seenEra: store.get('seenEra', []), finished: store.get('finished', false), seen: store.get('seen', []),
 };
 function saveMeta() { for (const k in meta) store.set(k === 'up' ? 'upgrades' : k, meta[k]); }
 
 /* ---------------- cinematics (title, story, shrine backdrops) ---------------- */
 let cine = null;
 function endCine() { if (!cine) return; for (const o of cine.objs) scene.remove(o); cine = null; }
-function setCine(key, eraForIntro) {
+function setCine(key) {
   endCine();
   clearActors();
   if (S.p) { scene.remove(S.p.h.root, S.p.blob, S.p.slash, S.p.fill); }
   const c = { key, t: 0, objs: [], world: null };
-  const add = o => { scene.add(o); c.objs.push(o); return o; };
-  const hero = makeHeroActor(); add(hero.root); c.hero = hero;
-  const worldEra = { pyre: 0, title: 0, shards: 0, light: 1, hero: 1, shrine: 1, kali: 3, gem: 3, intro: eraForIntro ?? 0 }[key] ?? 0;
+  const hero = makeHeroActor(); scene.add(hero.root); c.objs.push(hero.root); c.hero = hero;
+  const worldEra = key === 'shrine' ? 3 : 0;
   c.world = buildEra(worldEra, 9);
-  c.heroPos = new THREE.Vector3(0, 0, 3); c.heroFace = Math.PI; c.heroMove = 0;
-  if (key === 'light') {
-    const k = makeHumanoid({ skin: '#4a6ac8', cloth: '#e8b020', cloth2: '#c08010', crown: '#ffd040', hair: 'long', sash: '#e8e0c0', eyes: '#201810', scale: 1.05, garland: true });
-    // peacock feather
-    const f = mesh(G.box(0.05, 0.4, 0.02), new THREE.MeshBasicMaterial({ color: '#20a080' }), 0.08, 0.42, -0.05, k.head); f.rotation.z = -0.3;
-    const eye = mesh(G.ico(0.06, 0), new THREE.MeshBasicMaterial({ color: '#2040c0' }), 0, 0.18, 0, f);
-    k.root.position.set(0, 0, -1.5); add(k.root); c.krishna = k;
-    const halo = glowSprite('#ffe8a0', 7, 0.9); halo.position.set(0, 1.6, -1.8); add(halo); c.halo = halo;
-    const l = new THREE.PointLight('#ffe0a0', 25, 14, 1.5); l.position.set(0, 2, -0.5); add(l);
-    c.heroPos.set(0, 0, 2.2); c.heroFace = Math.PI;
-  }
-  if (key === 'shards') { c.shards = [0, 1, 2, 3].map(i => { const g = glowSprite('#ff6a3a', 1.2, 1); add(g); return g; }); }
-  if (key === 'kali' || (key === 'intro' && eraForIntro === 3)) {
-    const k = makeBoss('kali'); k.root.position.set(0, 1, -(ARENA_R + 2)); k.root.scale.multiplyScalar(1.2); add(k.root); c.villain = k;
-  } else if (key === 'intro') {
-    const k = makeBoss(ERAS[eraForIntro].boss.type); k.root.position.set(0, 0, -ARENA_R + 3); add(k.root); c.villain = k;
-    if (k.isStorm) k.root.position.y = 1;
-  }
-  if (key === 'gem') { const g = glowSprite('#ff7a3a', 1.6, 1); add(g); c.gem = g; c.heroPos.set(0, 0, 0); }
-  if (key === 'shrine') { c.heroPos.set(0, 0, -ARENA_R + 0.6); c.heroFace = Math.PI; }
-  if (key === 'hero') { c.heroMove = 0.55; }
-  if (key === 'title') { c.heroPos.set(0, 0, 4); c.heroFace = 0.25; }
-  musicSet(key === 'title' || key === 'shrine' ? 'calm' : 'calm', LOOK[worldEra].root);
+  c.heroPos = key === 'shrine' ? new THREE.Vector3(0, 0, -ARENA_R + 0.6) : new THREE.Vector3(0, 0, 4);
+  c.heroFace = key === 'shrine' ? Math.PI : 0.25;
+  musicSet('calm', LOOK[worldEra].root);
   cine = c;
 }
 function updateCine(dt) {
   const c = cine; if (!c) return;
   c.t += dt;
-  const h = c.hero, t = c.t;
-  if (c.key === 'hero') { c.heroPos.x = ((t * 1.3) % 24) - 12; c.heroPos.z = 2; c.heroFace = Math.PI / 2; }
-  h.root.position.copy(c.heroPos); h.root.rotation.y = c.heroFace;
-  h.an.play(c.key === 'gem' ? 'hold' : c.heroMove > 0 ? 'tiredWalk' : c.key === 'title' || c.key === 'shrine' ? 'tiredIdle' : 'idle', { fade: 0.3 });
+  const h = c.hero, t = c.t, P = c.heroPos;
+  h.root.position.copy(P); h.root.rotation.y = c.heroFace;
+  h.an.play('tiredIdle', { fade: 0.3 });
   tickActor(h, dt);
   h.wound.light.intensity = 2 + Math.sin(t * 3); h.wound.glow.scale.setScalar(0.3 + Math.sin(t * 3) * 0.05);
-  if (c.krishna) { c.krishna.root.rotation.y = 0; animate(c.krishna, { t: t * 0.6, move: 0 }); c.halo.material.opacity = 0.75 + Math.sin(t * 2) * 0.15; }
-  if (c.villain) { if (c.villain.isStorm) { c.villain.body.position.y = 3 + Math.sin(t) * 0.3; } else animate(c.villain, { t, move: 0, float: c.villain.spec.legs === false }); }
-  if (c.shards) c.shards.forEach((g, i) => { const a = i * TAU / 4 + t * 0.4; const k = Math.min(1, t / 4); g.position.set(Math.cos(a) * (0.3 + k * 8), 2 + k * 10 + Math.sin(t + i), 2 + Math.sin(a) * (0.3 + k * 8)); });
-  if (c.gem) { c.gem.position.set(c.heroPos.x, 1.35, c.heroPos.z + 0.45); c.gem.scale.setScalar(1.4 + Math.sin(t * 4) * 0.2); }
-  // camera
-  const P = c.heroPos;
   if (c.key === 'title') { camera.position.set(Math.sin(t * 0.08) * 7, 2.2 + Math.sin(t * 0.2) * 0.3, P.z + 7.5); camera.lookAt(0, 1.8, P.z - 1); }
-  else if (c.key === 'shrine') { const a = 0.4 + Math.sin(t * 0.1) * 0.5; camera.position.set(Math.sin(a) * 9, 4.5, P.z + Math.cos(a) * 9); camera.lookAt(0, 1.6, P.z - 1.5); }
-  else if (c.key === 'light') { camera.position.set(2.4 + Math.sin(t * 0.2) * 0.5, 1.7, 5.2); camera.lookAt(-0.3, 1.45, 0); }
-  else if (c.key === 'shards') { camera.position.set(0, 1.5, 11); camera.lookAt(0, 3 + Math.min(1, t / 4) * 4, 0); }
-  else if (c.key === 'kali') { camera.position.set(Math.sin(t * 0.1) * 4, 2, -ARENA_R + 6); camera.lookAt(0, 4, -ARENA_R - 2); }
-  else if (c.key === 'hero') { camera.position.set(c.heroPos.x - 1, 1.8, 8); camera.lookAt(c.heroPos.x + 1, 1.3, 1); }
-  else if (c.key === 'gem') { const a = t * 0.15; camera.position.set(Math.sin(a) * 3.5, 1.9, Math.cos(a) * 3.5); camera.lookAt(0, 1.4, 0); }
-  else if (c.key === 'intro') { const a = t * 0.12; camera.position.set(Math.sin(a) * 9, 4 + Math.sin(t * 0.3), Math.cos(a) * 9 + 3); camera.lookAt(0, 1.5, -2); }
-  else { const a = t * 0.15; camera.position.set(Math.sin(a) * 6 + P.x, 2.4, Math.cos(a) * 6 + P.z); camera.lookAt(P.x, 1.4, P.z); }
+  else { const a = 0.4 + Math.sin(t * 0.1) * 0.5; camera.position.set(Math.sin(a) * 9, 4.5, P.z + Math.cos(a) * 9); camera.lookAt(0, 1.6, P.z - 1.5); }
   updateWorld(c.world, dt, t, P, parts);
   parts.update(dt);
 }
 
-/* ---------------- story pages ---------------- */
-let story = null;
-function playStory(pages, onDone, title, introEra) {
-  story = { pages, i: -1, onDone, title, typed: 0, introEra };
-  state = 'story'; UI.showOnly('story');
-  $('storytitle').textContent = title || '';
-  nextPage();
+/* ---------------- cutscenes ---------------- */
+let chain = null;
+function playScenes(ids, onDone) {
+  ids = (ids || []).filter(id => SCENES[id]);
+  if (!ids.length) { onDone(); return; }
+  endCine(); clearActors();
+  if (S.p) scene.remove(S.p.h.root, S.p.blob, S.p.slash, S.p.fill);
+  state = 'story';
+  chain = { ids, i: 0, onDone };
+  const step = () => {
+    if (!chain) return;
+    const id = chain.ids[chain.i++];
+    if (!id) { const f = chain.onDone; chain = null; f(); return; }
+    if (!meta.seen.includes(id)) { meta.seen.push(id); saveMeta(); }
+    playCutscene(SCENES[id], step);
+  };
+  step();
 }
-function nextPage() {
-  story.i++;
-  if (story.i >= story.pages.length) { const f = story.onDone; story = null; f(); return; }
-  const pg = story.pages[story.i];
-  if (!cine || cine.key !== (pg.cam || 'intro') || (pg.cam === undefined && cine.eraIntro !== story.introEra)) { setCine(pg.cam || 'intro', story.introEra); cine.eraIntro = story.introEra; }
-  $('speaker').textContent = pg.speaker || ''; $('speaker').style.display = pg.speaker ? '' : 'none';
-  story.typed = 0; story.full = pg.text; $('storytext').textContent = '';
-  $('storydots').textContent = story.pages.map((_, i) => i === story.i ? '●' : '○').join(' ');
-  SFX.ui();
-}
-function storyTap() {
-  if (!story) return;
-  if (story.typed < story.full.length) { story.typed = story.full.length; $('storytext').textContent = story.full; return; }
-  nextPage();
-}
-$('story').addEventListener('pointerdown', e => { if (e.target.id === 'skip') return; initAudio(); storyTap(); });
-$('skip').addEventListener('pointerdown', e => { e.stopPropagation(); if (!story) return; const f = story.onDone; story = null; f(); });
+function skipScenes() { if (!chain) return; const f = chain.onDone; chain = null; endCutscene(false); f(); }
+const unseen = ids => (ids || []).filter(id => !meta.seen.includes(id));
+$('story').addEventListener('pointerdown', e => { if (e.target.id === 'skip') return; initAudio(); cutsceneTap(); });
+$('skip').addEventListener('pointerdown', e => { e.stopPropagation(); skipScenes(); });
 
 /* ---------------- title & shrine ---------------- */
 function toTitle() {
@@ -115,7 +78,7 @@ function toTitle() {
 }
 $('btnPlay').addEventListener('click', () => {
   initAudio(); SFX.ui();
-  if (!meta.seenPrologue) playStory(PROLOGUE, () => { meta.seenPrologue = true; saveMeta(); showHowto(toShrine); }, 'Prologue · The Curse');
+  if (!meta.seenPrologue) playScenes(PROLOGUE_SCENES, () => { meta.seenPrologue = true; saveMeta(); showHowto(toShrine); });
   else toShrine();
 });
 $('btnSound').addEventListener('click', () => { initAudio(); setMuted(!audio.muted); $('btnSound').textContent = audio.muted ? 'Sound: off' : 'Sound: on'; });
@@ -164,7 +127,7 @@ function startRun(era, endless) {
     UI.resetHud(); state = 'play'; UI.showOnly('hud');
     UI.banner(endless ? 'Endless Wandering' : ERAS[era].name, endless ? 'How far can the undying walk?' : ERAS[era].sub, 2600, 'era');
   };
-  if (!endless && !meta.seenEra.includes(era)) { meta.seenEra.push(era); saveMeta(); playStory(ERAS[era].intro, go, `${ERAS[era].name} · ${ERAS[era].sub}`, era); }
+  if (!endless && !meta.seenEra.includes(era)) { meta.seenEra.push(era); saveMeta(); playScenes(CHAPTER_SCENES[era].intro, go); }
   else go();
 }
 function onEvent(type, arg) {
@@ -173,8 +136,10 @@ function onEvent(type, arg) {
     showBoons();
   } else if (type === 'portal') {
     UI.fade(true, 350).then(() => {
-      if (S.run.endless) S.run.depth++; else S.run.chamber++;
-      startChamber(); UI.fade(false, 400);
+      if (S.run.endless) { S.run.depth++; S.run.era = Math.floor(S.run.depth / 5) % ERAS.length; } else S.run.chamber++;
+      const pre = !S.run.endless && S.run.chamber === 4 ? unseen(CHAPTER_SCENES[S.run.era].boss) : [];
+      const go = () => { if (S.p) scene.add(S.p.h.root, S.p.blob, S.p.slash, S.p.fill); startChamber(); UI.resetHud(); state = 'play'; UI.showOnly('hud'); UI.fade(false, 400); };
+      if (pre.length) { UI.fade(false, 0); playScenes(pre, go); } else go();
     });
   } else if (type === 'bossintro') {
     UI.banner(arg.name, arg.title, 2600, 'boss');
@@ -231,19 +196,20 @@ function eraCleared() {
   const era = S.run.era;
   const yrs = bank();
   if (!meta.cleared.includes(era)) meta.cleared.push(era);
-  meta.unlocked = Math.max(meta.unlocked, Math.min(3, era + 1));
+  meta.unlocked = Math.max(meta.unlocked, Math.min(LAST_ERA, era + 1));
   saveMeta();
   $('vtitle').textContent = `Shard ${era + 1} of 4 reclaimed`;
   $('vtext').textContent = ERAS[era].shardLine;
   $('vstats').innerHTML = `<div><b>${S.run.wounds}</b><small>wounds</small></div><div><b>${S.run.kills}</b><small>foes</small></div><div><b>💎 ${S.run.shards}</b><small>shards</small></div><div><b>${Object.keys(S.run.boons).length}</b><small>blessings</small></div>`;
   lastShare = `I defeated ${ERAS[era].boss.name}, ${ERAS[era].boss.title}, with ${S.run.wounds} wound${S.run.wounds === 1 ? '' : 's'} and reclaimed shard ${era + 1} of the Mani. Ashwatthama: The Undying. #Ashwatthama #TheUndying`;
-  $('btnVContinue').textContent = era === 3 && !meta.finished ? 'The end of the curse' : 'Return to the shrine';
+  $('btnVContinue').textContent = era === LAST_ERA && !meta.finished ? 'The end of the curse' : unseen(CHAPTER_SCENES[era].outro).length ? 'Continue the story' : 'Return to the shrine';
   UI.showOnly('victory');
 }
 $('btnVContinue').addEventListener('click', () => {
   SFX.ui();
-  if (S.run.era === 3 && !meta.finished) { meta.finished = true; saveMeta(); clearActors(); playStory(ENDING, () => { UI.toast('Endless Wandering unlocked', 2600); toShrine(); }, 'Epilogue · The Way Home'); }
-  else { clearActors(); toShrine(); }
+  clearActors();
+  if (S.run.era === LAST_ERA && !meta.finished) { meta.finished = true; saveMeta(); playScenes(CHAPTER_SCENES[LAST_ERA].outro, () => { UI.toast('Endless Wandering unlocked', 2600); toShrine(); }); }
+  else playScenes(unseen(CHAPTER_SCENES[S.run.era].outro), toShrine);
 });
 $('btnRORise').addEventListener('click', () => { SFX.ui(); clearActors(); toShrine(); });
 for (const id of ['btnROShare', 'btnVShare']) $(id).addEventListener('click', () => { const r = share(lastShare); if (r === 'copied') UI.toast('Copied to clipboard'); });
@@ -288,13 +254,13 @@ holdBtn('btnAtk', () => { input.attack = true; input.attackPressed = true; }, ()
 holdBtn('btnDash', () => { input.dashPressed = true; });
 holdBtn('btnAstra', () => { input.astraPressed = true; });
 document.addEventListener('contextmenu', e => e.preventDefault());
-window.addEventListener('keydown', e => { initAudio(); if (e.code === 'Escape' || e.code === 'KeyP') { if (state === 'play') pause(); else if (state === 'pause') resume(); } if ((e.code === 'Enter' || e.code === 'Space') && state === 'story') storyTap(); });
+window.addEventListener('keydown', e => { initAudio(); if (e.code === 'Escape' || e.code === 'KeyP') { if (state === 'play') pause(); else if (state === 'pause') resume(); } if ((e.code === 'Enter' || e.code === 'Space') && state === 'story') cutsceneTap(); });
 
 /* ---------------- Android hooks ---------------- */
 window.onAndroidBack = () => {
   if (state === 'play') { pause(); return true; }
   if (state === 'pause') { resume(); return true; }
-  if (state === 'story') { storyTap(); return true; }
+  if (state === 'story') { cutsceneTap(); return true; }
   if (state === 'shrine') { toTitle(); return true; }
   if (state === 'title') return false;
   return true;
@@ -315,8 +281,8 @@ function loop(now) {
   } else if (state === 'boon' || state === 'pause' || state === 'victory' || state === 'runover') {
     // world frozen behind the overlay; keep ambient particles alive
     parts.update(rdt * 0.2);
-  } else if (cine) updateCine(rdt);
-  if (story && story.typed < story.full.length) { story.typed = Math.min(story.full.length, story.typed + rdt * 55); $('storytext').textContent = story.full.slice(0, Math.floor(story.typed)); }
+  } else if (cutsceneOn()) updateCutscene(rdt);
+  else if (cine) updateCine(rdt);
   UI.updateFloats(rdt);
   musicTick();
   renderer.render(scene, camera);
@@ -328,7 +294,7 @@ requestAnimationFrame(loop);
 
 /* ---------------- test hook ---------------- */
 window.__undying = {
-  get state() { return state; }, S, meta, startRun, toShrine, toTitle, playStory, pause, resume, onEvent, get fps() { return fps; },
+  get state() { return state; }, S, meta, startRun, toShrine, toTitle, playScenes, pause, resume, onEvent, get fps() { return fps; },
   god(v = true) { S.god = v; }, killAll() { for (const e of S.enemies) if (!e.dead && e.state !== 'spawn' && e.state !== 'intro') hurtEnemy(e, e.hp + 1, {}); },
-  setCine, PROLOGUE, ENDING, ERAS, input,
+  setCine, SCENES, ERAS, input, cutsceneTap,
 };

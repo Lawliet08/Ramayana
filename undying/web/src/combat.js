@@ -1,7 +1,7 @@
 // Combat: the hero, enemies, bosses, astras, telegraphed attacks, pickups and the camera.
 import * as THREE from 'three';
 import { scene, camera, input, clamp, lerp, rand, pick, damp, TAU, SFX, Particles, haptic, store, musicSet } from './engine.js';
-import { makeHero, makeEnemy, makeBoss, animate, animateStorm, makeSlash, makeRing, makeDisc, glowSprite, mesh, G, smat, lambert } from './models.js';
+import { makeEnemy, makeBoss, animate, animateStorm, animateMakara, makeSlash, makeRing, makeDisc, glowSprite, mesh, G, smat, lambert } from './models.js';
 import { buildEra, updateWorld, ARENA_R, LOOK } from './world.js';
 import { ERAS, BOONS } from './story.js';
 import * as UI from './ui.js';
@@ -15,14 +15,18 @@ export const S = {
   world: null, phase: 'idle', waveIdx: 0, timeScale: 1, tsTarget: 1, freeze: 0, shake: 0, t: 0, portal: null, boss: null,
   onEvent: () => { }, god: false, camMode: 'follow', camT: 0,
 };
-const ERA_TINT = ['#a04020', '#607080', '#3a5080', '#602080'];
+const ERA_TINT = ['#a04020', '#306070', '#504070', '#607080', '#3a5080', '#602080'];
+const NERA = ERAS.length;
+// the colour of each guardian's attacks
+const BCOL = { pyre: '#ff6a1a', makara: '#3ad0ff', vetala: '#ff3050', brahma: '#40d8ff', storm: '#5ab8ff', kali: '#c040ff' };
 const ETYPES = {
   preta: { hp: 34, spd: 3.5, dmg: 9, r: 0.45, shards: 1, pts: 1 },
   vetala: { hp: 28, spd: 2.6, dmg: 10, r: 0.5, shards: 1, pts: 1.5 },
   dakini: { hp: 44, spd: 4.3, dmg: 13, r: 0.45, shards: 2, pts: 2 },
   rakshasa: { hp: 130, spd: 2.1, dmg: 22, r: 0.85, shards: 3, pts: 3.5, heavy: true },
+  drowned: { hp: 62, spd: 2.6, dmg: 15, r: 0.55, shards: 2, pts: 2.2, ai: 'preta' },
 };
-const BOSS = { pyre: 950, vetala: 1150, storm: 1400, kali: 2000 };
+const BOSS = { pyre: 950, makara: 1150, vetala: 1250, brahma: 1400, storm: 1600, kali: 2100 };
 
 /* ---------------- run & stats ---------------- */
 export function newRun(era, endless = false) {
@@ -201,7 +205,7 @@ function rise() {
 export function spawnEnemy(type, x, z, delay = 0) {
   const era = S.run.era, ch = S.run.chamber, T = ETYPES[type];
   const endless = S.run.endless ? 1 + S.run.depth * 0.12 : 1;
-  const hpMul = (1 + era * 0.5 + ch * 0.1) * endless, dmgMul = (1 + era * 0.3 + ch * 0.05) * Math.sqrt(endless);
+  const hpMul = (1 + era * 0.32 + ch * 0.1) * endless, dmgMul = (1 + era * 0.19 + ch * 0.05) * Math.sqrt(endless);
   const h = makeEnemy(type, ERA_TINT[era]);
   h.root.position.set(x, -2, z);
   const e = { type, h, x, z, vx: 0, vz: 0, hp: T.hp * hpMul, maxHp: T.hp * hpMul, r: T.r * (h.spec.scale), spd: T.spd * rand(0.9, 1.1), dmg: T.dmg * dmgMul, heavy: !!T.heavy, shards: T.shards, state: 'spawn', t: -delay, face: 0, stunT: 0, burn: null, deadT: 0, cd: rand(0.5, 1.5), strafe: Math.random() < 0.5 ? 1 : -1, ph: rand(0, 10) };
@@ -216,7 +220,7 @@ export function spawnBoss(type) {
   const h = makeBoss(type);
   const z = -ARENA_R + 4;
   h.root.position.set(0, 0, z);
-  const e = { type: 'boss', boss: type, h, x: 0, z, vx: 0, vz: 0, hp: BOSS[type] * endless, maxHp: BOSS[type] * endless, r: type === 'storm' ? 2.2 : 1.3, spd: type === 'kali' ? 3.2 : 2.6, dmg: 24 * Math.sqrt(endless), heavy: true, shards: 25, state: 'intro', t: 0, face: 0, stunT: 0, burn: null, deadT: 0, cd: 1.5, pat: 0, ph: 0, phase2: false, float: type === 'vetala' || type === 'storm' };
+  const e = { type: 'boss', boss: type, h, x: 0, z, vx: 0, vz: 0, hp: BOSS[type] * endless, maxHp: BOSS[type] * endless, r: type === 'storm' ? 2.2 : type === 'makara' ? 2.0 : 1.3, spd: type === 'kali' ? 3.2 : type === 'makara' ? 3.0 : 2.6, dmg: 24 * Math.sqrt(endless), heavy: true, shards: 25, state: 'intro', t: 0, face: 0, stunT: 0, burn: null, deadT: 0, cd: 1.5, pat: 0, ph: 0, phase2: false, float: type === 'vetala' || type === 'storm' || type === 'brahma' };
   e.blob = blob(e.r * 1.4); e.blob.position.set(0, 0.03, z); scene.add(e.blob);
   scene.add(h.root);
   if (type === 'pyre') { e.aura = new THREE.PointLight('#ff5010', 20, 10, 1.6); h.body.add(e.aura); }
@@ -234,7 +238,7 @@ export function hurtEnemy(e, dmg, o = {}) {
   e.vx += (o.dx || 0) * (o.kb || 0) * 3 * kbm; e.vz += (o.dz || 0) * (o.kb || 0) * 3 * kbm;
   if (!e.heavy && o.kb >= 6 && e.state !== 'stun') { e.state = 'recover'; e.t = 0; }
   if (o.burn) e.burn = { t: 3, dps: o.burn };
-  const col = e.type === 'boss' && e.boss === 'pyre' ? [1, 0.5, 0.1] : [0.6, 0.2, 0.9];
+  const col = e.type === 'boss' ? new THREE.Color(BCOL[e.boss]).toArray() : [0.6, 0.2, 0.9];
   parts.burst(e.x, 1.2 * (e.type === 'boss' ? 2 : 1), e.z, o.crit ? 16 : 9, { color: col, speed: 6, life: 0.45, size: 0.32 });
   parts.burst(e.x, 1.2, e.z, 4, { color: [1, 0.9, 0.6], speed: 9, life: 0.2, size: 0.25, grav: 0 });
   if (S.p) S.p.astra = Math.min(100, S.p.astra + (o.silent ? 1 : 4));
@@ -350,7 +354,7 @@ function aiEnemy(e, dt) {
   const move = (ang, spd) => { e.vx += (Math.sin(ang) * spd - e.vx) * Math.min(1, dt * 8); e.vz += (Math.cos(ang) * spd - e.vz) * Math.min(1, dt * 8); };
   e.t += dt; e.cd -= dt;
   const pDown = p.downT > 0;
-  switch (e.type) {
+  switch (ETYPES[e.type].ai || e.type) {
     case 'preta':
       if (e.state === 'chase') { turn(toP); move(toP, pDown ? 0 : e.spd); if (d < 1.9 && e.cd <= 0 && !pDown) { e.state = 'windup'; e.t = 0; } }
       else if (e.state === 'windup') { turn(toP, 4); move(0, 0); e.vx *= 0.8; e.vz *= 0.8; if (e.t > 0.42) { e.state = 'strike'; e.t = 0; e.vx = Math.sin(e.face) * 9; e.vz = Math.cos(e.face) * 9; e.didHit = false; } }
@@ -388,7 +392,7 @@ function aiEnemy(e, dt) {
         e.vx *= 0.85; e.vz *= 0.85; turn(toP, 10);
         if (Math.random() < 0.5) parts.emit(e.x, 1.9, e.z, { color: [0.9, 0.2, 0.3], speed: 1.5, grav: 0, life: 0.3, size: 0.3 });
         if (e.t > 0.6) {
-          const n = S.run.era >= 2 ? 3 : 1;
+          const n = S.run.era >= 3 ? 3 : 1;
           for (let k = 0; k < n; k++) shoot(e.x, e.z, toP + (k - (n - 1) / 2) * 0.28, 7.5, e.dmg, '#ff3050');
           SFX.shot(); e.state = 'recover'; e.t = 0; e.cd = rand(1.8, 2.6);
         }
@@ -407,7 +411,7 @@ function aiEnemy(e, dt) {
 function aiBoss(e, dt) {
   const p = S.p, dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz);
   e.t += dt; e.cd -= dt;
-  if (!e.phase2 && e.hp < e.maxHp * 0.5) { e.phase2 = true; UI.banner(e.h === null ? '' : ERAS[S.run.era % 4].boss.name + ' rages', 'Phase two', 1600, 'boss'); SFX.roar(); S.shake = 0.6; e.cd = 1; }
+  if (!e.phase2 && e.hp < e.maxHp * 0.5) { e.phase2 = true; UI.banner(e.h === null ? '' : ERAS[S.run.era % NERA].boss.name + ' rages', 'Phase two', 1600, 'boss'); SFX.roar(); S.shake = 0.6; e.cd = 1; }
   const sp = e.phase2 ? 1.3 : 1;
   const turn = (a, k = 5) => { let da = a - e.face; da = Math.atan2(Math.sin(da), Math.cos(da)); e.face += da * Math.min(1, k * dt); };
   const move = (ang, spd) => { e.vx += (Math.sin(ang) * spd - e.vx) * Math.min(1, dt * 5); e.vz += (Math.cos(ang) * spd - e.vz) * Math.min(1, dt * 5); };
@@ -417,7 +421,7 @@ function aiBoss(e, dt) {
   const want = d > 5 ? toP : toP + Math.PI / 2;
   move(want, (d > 3.5 ? e.spd : e.spd * 0.4) * sp);
   if (e.cd > 0 || p.downT > 0) return;
-  const pats = { pyre: ['slam', 'rings', 'slam', 'summon', 'charge'], vetala: ['volley', 'blink', 'volley', 'summon', 'spiral'], storm: ['bolts', 'hail', 'bolts', 'summon', 'chase'], kali: ['thrust', 'rings', 'bolts', 'volley', 'summon', 'thrust', 'spiral', 'slam'] }[e.boss];
+  const pats = { pyre: ['slam', 'rings', 'slam', 'summon', 'charge'], makara: ['charge', 'rings', 'volley', 'summon', 'charge', 'spiral'], vetala: ['volley', 'blink', 'volley', 'summon', 'spiral'], brahma: ['volley', 'bolts', 'blink', 'summon', 'spiral', 'rings'], storm: ['bolts', 'hail', 'bolts', 'summon', 'chase'], kali: ['thrust', 'rings', 'bolts', 'volley', 'summon', 'thrust', 'spiral', 'slam'] }[e.boss];
   const name = pats[e.pat++ % pats.length];
   startBossAct(e, name, sp);
 }
@@ -433,10 +437,10 @@ function startBossAct(e, name, sp) {
     e.act = dt => { e.vx *= 0.8; e.vz *= 0.8; if (e.t > 1.0 / sp) e.anim = 'strike'; if (e.t > 1.5 / sp) done(); };
   } else if (name === 'rings') {
     e.anim = 'cast'; let n = 0;
-    e.act = dt => { e.vx *= 0.8; e.vz *= 0.8; if (e.t > 0.6 + n * 0.75 / sp && n < (e.phase2 ? 4 : 3)) { n++; zone({ shape: 'ring', x: e.x, z: e.z, speed: 6.5 * sp, maxR: 20, dmg: e.dmg * 0.8, color: e.boss === 'kali' ? '#c040ff' : '#ff6a1a' }); SFX.slam(); } if (e.t > 0.9 + 3 * 0.75 / sp) done(1.0); };
+    e.act = dt => { e.vx *= 0.8; e.vz *= 0.8; if (e.t > 0.6 + n * 0.75 / sp && n < (e.phase2 ? 4 : 3)) { n++; zone({ shape: 'ring', x: e.x, z: e.z, speed: 6.5 * sp, maxR: 20, dmg: e.dmg * 0.8, color: BCOL[e.boss] }); SFX.slam(); } if (e.t > 0.9 + 3 * 0.75 / sp) done(1.0); };
   } else if (name === 'summon') {
     e.anim = 'cast';
-    const types = { pyre: ['preta', 'preta', 'preta'], vetala: ['vetala', 'vetala', 'preta'], storm: ['dakini', 'dakini', 'vetala'], kali: ['rakshasa', 'dakini', 'vetala'] }[e.boss];
+    const types = { pyre: ['preta', 'preta', 'preta'], makara: ['drowned', 'drowned', 'preta'], brahma: ['preta', 'vetala', 'dakini'], vetala: ['vetala', 'vetala', 'preta'], storm: ['dakini', 'dakini', 'vetala'], kali: ['rakshasa', 'dakini', 'vetala'] }[e.boss];
     const alive = S.enemies.filter(x => !x.dead && x.type !== 'boss').length;
     if (alive < 4) types.forEach((t, i) => { const a = (i / types.length) * TAU + rand(0, 1); spawnEnemy(t, clamp(Math.cos(a) * 9, -11, 11), clamp(Math.sin(a) * 9, -11, 11), i * 0.25); });
     SFX.spawn(); SFX.roar();
@@ -454,14 +458,14 @@ function startBossAct(e, name, sp) {
     e.anim = 'cast'; let n = 0;
     e.act = dt => {
       e.vx *= 0.85; e.vz *= 0.85;
-      if (e.t > 0.5 + n * 0.45 / sp && n < 3) { n++; const a = toP(), c = e.phase2 ? 9 : 7; for (let k = 0; k < c; k++) shoot(e.x, e.z, a + (k - (c - 1) / 2) * 0.17, 8.5, e.dmg * 0.6, e.boss === 'kali' ? '#c040ff' : '#ff3050', 1.1); SFX.shot(); }
+      if (e.t > 0.5 + n * 0.45 / sp && n < 3) { n++; const a = toP(), c = e.phase2 ? 9 : 7; for (let k = 0; k < c; k++) shoot(e.x, e.z, a + (k - (c - 1) / 2) * 0.17, 8.5, e.dmg * 0.6, BCOL[e.boss], 1.1); SFX.shot(); }
       if (e.t > 0.6 + 3 * 0.45 / sp) done(0.9);
     };
   } else if (name === 'spiral') {
     e.anim = 'cast'; let acc = 0, a0 = 0;
     e.act = dt => {
       e.vx *= 0.8; e.vz *= 0.8; acc += dt; a0 += dt * 2.2;
-      while (acc > 0.11) { acc -= 0.11; for (let k = 0; k < 4; k++) shoot(e.x, e.z, a0 + k * TAU / 4, 6.5, e.dmg * 0.55, e.boss === 'kali' ? '#c040ff' : '#ff4060', 0.9); }
+      while (acc > 0.11) { acc -= 0.11; for (let k = 0; k < 4; k++) shoot(e.x, e.z, a0 + k * TAU / 4, 6.5, e.dmg * 0.55, BCOL[e.boss], 0.9); }
       if (e.t > 2.6) done(1.2);
     };
   } else if (name === 'blink') {
@@ -501,11 +505,13 @@ function startBossAct(e, name, sp) {
 function makeWaves(era, chamber) {
   const nWaves = chamber === 0 ? 2 : 3, waves = [];
   const pool = [['preta', 'preta', 'preta', 'dakini', chamber >= 2 ? 'rakshasa' : 'preta'],
+  ['drowned', 'drowned', 'preta', 'dakini', chamber >= 2 ? 'rakshasa' : 'drowned'],
   ['preta', 'vetala', 'vetala', 'dakini', 'rakshasa'],
+  ['preta', 'vetala', 'dakini', 'dakini', 'rakshasa'],
   ['preta', 'dakini', 'dakini', 'vetala', 'rakshasa'],
-  ['preta', 'dakini', 'vetala', 'rakshasa', 'rakshasa']][era % 4];
+  ['preta', 'dakini', 'vetala', 'rakshasa', 'rakshasa']][era % NERA];
   for (let w = 0; w < nWaves; w++) {
-    let budget = 3.5 + era * 1.3 + chamber * 1.1 + w * 1.2 + (S.run.endless ? S.run.depth * 0.4 : 0);
+    let budget = 3.5 + era * 0.85 + chamber * 1.1 + w * 1.2 + (S.run.endless ? S.run.depth * 0.4 : 0);
     const list = [];
     while (budget > 0.9 && list.length < 10) { const t = pick(pool); if (ETYPES[t].pts > budget + 0.6) { if (budget < 1.1) break; continue; } list.push(t); budget -= ETYPES[t].pts; }
     waves.push(list);
@@ -536,7 +542,7 @@ export function clearActors() {
 }
 export function startChamber() {
   clearActors();
-  const run = S.run, era = run.era % 4;
+  const run = S.run, era = run.era % NERA;
   const isBoss = run.endless ? (run.depth % 5 === 4) : run.chamber === 4;
   S.world = buildEra(era, run.endless ? run.depth : run.chamber);
   if (!S.p) spawnPlayer(); else scene.add(S.p.h.root, S.p.blob, S.p.slash, S.p.fill);
@@ -560,7 +566,7 @@ export function startChamber() {
 export function beginBossFight() {
   if (!S.boss) return;
   S.boss.state = 'chase'; S.boss.cd = 1.2; S.phase = 'fight';
-  musicSet('boss', LOOK[S.run.era % 4].root * 0.75);
+  musicSet('boss', LOOK[S.run.era % NERA].root * 0.75);
 }
 export function openPortal() {
   const g = new THREE.Group(); g.position.set(0, 0, -ARENA_R + 2.5);
@@ -654,6 +660,7 @@ export function update(rdt) {
     if (e.dead) {
       e.deadT += dt;
       if (e.type === 'boss' && e.boss === 'storm') { e.h.root.position.y -= dt * 2; e.h.root.scale.multiplyScalar(1 - dt * 0.5); }
+      else if (e.h.isMakara) animateMakara(e.h, S.t, { dead: Math.min(1, e.deadT) });
       else animate(e.h, { t: S.t, dead: Math.min(1, e.deadT * 2.5), float: e.float });
       if (e.deadT > 0.6) e.h.root.position.y -= dt * 1.5;
       if (e.deadT > (e.type === 'boss' ? 2.5 : 1.3)) { removeEnemy(e); S.enemies.splice(i, 1); }
@@ -684,6 +691,7 @@ export function update(rdt) {
     e.h.root.position.set(e.x, 0, e.z); e.h.root.rotation.y = e.face; e.blob.position.set(e.x, 0.03, e.z);
     const spd = Math.hypot(e.vx, e.vz) / Math.max(1, e.spd);
     if (e.h.isStorm) animateStorm(e.h, S.t, { cast: e.anim === 'cast', windup: e.anim === 'windup' ? 1 : 0 });
+    else if (e.h.isMakara) animateMakara(e.h, S.t, { cast: e.anim === 'cast', windup: e.anim === 'windup' });
     else {
       const st2 = e.state, an = e.anim;
       animate(e.h, {
@@ -780,5 +788,5 @@ export function updateCamera(dt) {
   if (S.phase !== 'bossintro') lookTmp.set(fx, 0.6, fz - 0.5);
   camera.lookAt(lookTmp);
 }
-export function getBossInfo() { if (!S.boss || S.boss.dead && S.boss.deadT > 1) return null; const b = ERAS[S.run.era % 4].boss; return { name: b.name + ' · ' + b.title, hp: S.boss.hp, max: S.boss.maxHp }; }
+export function getBossInfo() { if (!S.boss || S.boss.dead && S.boss.deadT > 1) return null; const b = ERAS[S.run.era % NERA].boss; return { name: b.name + ' · ' + b.title, hp: S.boss.hp, max: S.boss.maxHp }; }
 export function down() { return S.p && S.p.downT > 0; }
