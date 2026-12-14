@@ -6,6 +6,7 @@ import { buildEra, clearWorld, updateWorld, ARENA_R, LOOK } from './world.js';
 import { makeHero, makeHumanoid, makeBoss, animate, glowSprite, mesh, G } from './models.js';
 import { PROLOGUE, HOWTO, ERAS, ENDING, BOONS, UPGRADES, DEATH_LINES, RUN_LOST } from './story.js';
 import * as UI from './ui.js';
+import { makeHeroActor, tickActor } from './actors.js';
 
 const $ = UI.$;
 let state = 'title';
@@ -24,7 +25,7 @@ function setCine(key, eraForIntro) {
   if (S.p) { scene.remove(S.p.h.root, S.p.blob, S.p.slash, S.p.fill); }
   const c = { key, t: 0, objs: [], world: null };
   const add = o => { scene.add(o); c.objs.push(o); return o; };
-  const hero = makeHero(); add(hero.root); c.hero = hero;
+  const hero = makeHeroActor(); add(hero.root); c.hero = hero;
   const worldEra = { pyre: 0, title: 0, shards: 0, light: 1, hero: 1, shrine: 1, kali: 3, gem: 3, intro: eraForIntro ?? 0 }[key] ?? 0;
   c.world = buildEra(worldEra, 9);
   c.heroPos = new THREE.Vector3(0, 0, 3); c.heroFace = Math.PI; c.heroMove = 0;
@@ -56,10 +57,11 @@ function updateCine(dt) {
   const c = cine; if (!c) return;
   c.t += dt;
   const h = c.hero, t = c.t;
-  if (c.key === 'hero') { c.heroPos.x = ((t * 2) % 24) - 12; c.heroPos.z = 2; c.heroFace = Math.PI / 2; }
+  if (c.key === 'hero') { c.heroPos.x = ((t * 1.3) % 24) - 12; c.heroPos.z = 2; c.heroFace = Math.PI / 2; }
   h.root.position.copy(c.heroPos); h.root.rotation.y = c.heroFace;
-  animate(h, { t, move: c.heroMove, cast: c.key === 'gem' });
-  h.wound.light.intensity = 2 + Math.sin(t * 3); h.wound.glow.scale.setScalar(0.5 + Math.sin(t * 3) * 0.08);
+  h.an.play(c.key === 'gem' ? 'hold' : c.heroMove > 0 ? 'tiredWalk' : c.key === 'title' || c.key === 'shrine' ? 'tiredIdle' : 'idle', { fade: 0.3 });
+  tickActor(h, dt);
+  h.wound.light.intensity = 2 + Math.sin(t * 3); h.wound.glow.scale.setScalar(0.3 + Math.sin(t * 3) * 0.05);
   if (c.krishna) { c.krishna.root.rotation.y = 0; animate(c.krishna, { t: t * 0.6, move: 0 }); c.halo.material.opacity = 0.75 + Math.sin(t * 2) * 0.15; }
   if (c.villain) { if (c.villain.isStorm) { c.villain.body.position.y = 3 + Math.sin(t) * 0.3; } else animate(c.villain, { t, move: 0, float: c.villain.spec.legs === false }); }
   if (c.shards) c.shards.forEach((g, i) => { const a = i * TAU / 4 + t * 0.4; const k = Math.min(1, t / 4); g.position.set(Math.cos(a) * (0.3 + k * 8), 2 + k * 10 + Math.sin(t + i), 2 + Math.sin(a) * (0.3 + k * 8)); });

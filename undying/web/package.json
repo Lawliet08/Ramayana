@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "Ashwatthama: The Undying - 3D game source (Three.js), bundled into the Android assets",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2019 --legal-comments=none --outfile=../src/main/assets/game.js && cp index.html ../src/main/assets/index.html",
-    "dev": "esbuild src/main.js --bundle --format=iife --sourcemap --outfile=../src/main/assets/game.js && cp index.html ../src/main/assets/index.html"
+    "build": "esbuild src/main.js --bundle --loader:.bin=binary --minify --format=iife --target=es2019 --legal-comments=none --outfile=../src/main/assets/game.js && cp index.html ../src/main/assets/index.html",
+    "dev": "esbuild src/main.js --bundle --loader:.bin=binary --format=iife --sourcemap --outfile=../src/main/assets/game.js && cp index.html ../src/main/assets/index.html"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",

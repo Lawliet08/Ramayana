@@ -87,7 +87,7 @@ function charMaterial(slot, color, glowI, side, vc) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 rimColor;')
       .replace('#include <emissivemap_fragment>', glowVC ? '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor;' : '#include <emissivemap_fragment>')
-      .replace('#include <opaque_fragment>', 'float rimK = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\noutgoingLight += rimColor * pow(rimK, 3.0) * 0.55;\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'float rimK = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\noutgoingLight += rimColor * min(vec3(1.0), 0.3 + 1.6 * diffuseColor.rgb) * pow(rimK, 3.0) * 0.55;\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => glowVC ? 'rim-gvc' : 'rim';
   return m;

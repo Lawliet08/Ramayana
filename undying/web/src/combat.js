@@ -5,6 +5,7 @@ import { makeHero, makeEnemy, makeBoss, animate, animateStorm, makeSlash, makeRi
 import { buildEra, updateWorld, ARENA_R, LOOK } from './world.js';
 import { ERAS, BOONS } from './story.js';
 import * as UI from './ui.js';
+import { makeHeroActor, tickActor } from './actors.js';
 
 export const parts = new Particles(2200, true);
 scene.add(parts.points);
@@ -67,9 +68,9 @@ export function boonChoices() {
 function blob(r = 0.6) { const d = makeDisc('#000000', 0.35); d.scale.setScalar(r); return d; }
 export function spawnPlayer() {
   if (S.p) { scene.remove(S.p.h.root); scene.remove(S.p.blob); scene.remove(S.p.slash); scene.remove(S.p.fill); }
-  const h = makeHero(), st = stats();
+  const h = makeHeroActor(), st = stats();
   scene.add(h.root);
-  const p = { h, x: 0, z: ARENA_R - 3, vx: 0, vz: 0, face: Math.PI, hp: st.maxHp, maxHp: st.maxHp, atk: null, nextN: 0, comboT: 0, queued: false, dashT: 0, dashCd: 0, dashCdMax: st.dashCd, dashDir: [0, 0], inv: 0, astra: 25 * (S.run.up.astra || 0), hurtT: 0, karnaUsed: false, downT: 0, moveBlend: 0, t: 0 };
+  const p = { h, riseT: 0, x: 0, z: ARENA_R - 3, vx: 0, vz: 0, face: Math.PI, hp: st.maxHp, maxHp: st.maxHp, atk: null, nextN: 0, comboT: 0, queued: false, dashT: 0, dashCd: 0, dashCdMax: st.dashCd, dashDir: [0, 0], inv: 0, astra: 25 * (S.run.up.astra || 0), hurtT: 0, karnaUsed: false, downT: 0, moveBlend: 0, t: 0 };
   p.blob = blob(0.7); scene.add(p.blob);
   p.slash = makeSlash(); scene.add(p.slash);
   p.fill = new THREE.PointLight('#ffe0c0', 14, 11, 1.4); scene.add(p.fill);
@@ -187,7 +188,7 @@ function fall() {
 }
 function rise() {
   const p = S.p, st = stats();
-  p.maxHp = st.maxHp; p.hp = p.maxHp; p.inv = 2.2; p.downT = 0;
+  p.maxHp = st.maxHp; p.hp = p.maxHp; p.inv = 2.2; p.downT = 0; p.riseT = 0.62;
   S.tsTarget = 1;
   // rising from death throws back everything near him
   addPWave(p.x, p.z, 6.5, 14, 40 * st.dmg, '#ff4a2a', 10);
@@ -570,6 +571,24 @@ export function openPortal() {
   S.phase = 'portal';
 }
 
+/* ---------------- hero animation ---------------- */
+const ATK_CLIPS = ['atk1', 'atk2', 'atk3'];
+// the blow lands at k = 0.3 of the attack; the clips put the hit pose at 0.36
+const atkTime = k => k < 0.3 ? k / 0.3 * 0.36 : 0.36 + (k - 0.3) / 0.7 * 0.64;
+function heroAnim(p, dt, rdt) {
+  const an = p.h.an;
+  let sdt = dt;
+  if (p.downT > 0) { an.play(p.downT > 50 ? 'dead' : 'fall', { fade: 0.08 }); sdt = rdt; }
+  else if (p.riseT > 0) { an.play('rise', { fade: 0.06, speed: 1.7 }); sdt = rdt; }
+  else if (p.dashT > 0) an.play('dash', { fade: 0.05 });
+  else if (p.atk) an.scrub(ATK_CLIPS[p.atk.n], atkTime(p.atk.k), p.atk.k < 0.05 ? 0.08 : 0.05);
+  else if (p.hurtT > 0.12) an.play('hurt', { fade: 0.05 });
+  else if (p.moveBlend > 0.12) an.play('run', { fade: 0.15, speed: 0.6 + 0.75 * p.moveBlend });
+  else an.play(S.enemies.some(e => !e.dead && e.state !== 'spawn') ? 'guard' : 'idle', { fade: 0.25 });
+  an.layers.speed = p.dashT > 0 ? 1.4 : p.moveBlend;
+  tickActor(p.h, sdt);
+}
+
 /* ---------------- main update ---------------- */
 export function update(rdt) {
   S.timeScale = damp(S.timeScale, S.tsTarget, 6, rdt);
@@ -587,6 +606,8 @@ export function update(rdt) {
     p.downT -= rdt; // real time
     p.vx *= 0.9; p.vz *= 0.9;
     if (p.downT <= 0) { if (S.run.wounds >= 4) { S.onEvent('runover'); p.downT = 99; } else rise(); }
+  } else if (p.riseT > 0) {
+    p.riseT -= rdt; p.vx *= 0.8; p.vz *= 0.8;
   } else if (S.phase !== 'bossintro' && S.phase !== 'done') {
     if (input.dashPressed && p.dashCd <= 0) startDash();
     if (input.astraPressed) useAstra();
@@ -617,11 +638,11 @@ export function update(rdt) {
   p.h.root.position.set(p.x, 0, p.z); p.h.root.rotation.y = p.face;
   p.blob.position.set(p.x, 0.03, p.z);
   p.fill.position.set(p.x, 4.5, p.z + 2.5);
-  animate(p.h, { t: p.t, move: p.atk ? 0 : p.moveBlend, atk: p.atk, dash: p.dashT > 0, hurt: p.hurtT, dead: p.downT > 0 ? Math.min(1, (1.6 - p.downT) * 3) : 0 });
+  heroAnim(p, dt, rdt);
   p.h.root.visible = !(p.inv > 0 && p.downT <= 0 && p.dashT <= 0 && Math.floor(p.t * 20) % 2 && p.inv < 1.8 && p.hurtT > 0);
   // the wound glows brighter with each wound
   const w = S.run.wounds, pulse = 0.5 + 0.5 * Math.sin(p.t * (3 + w * 2));
-  p.h.wound.glow.scale.setScalar(0.45 + w * 0.22 + pulse * 0.1 * (1 + w));
+  p.h.wound.glow.scale.setScalar(0.28 + w * 0.13 + pulse * 0.05 * (1 + w));
   p.h.wound.light.intensity = 1.6 + w * 1.4 + pulse;
   if (w >= 2 && Math.random() < dt * (w * 4)) parts.emit(p.x, 1.85, p.z, { color: [1, 0.15, 0.05], speed: 0.4, grav: -3, life: 0.5, size: 0.15 });
   p.slash.material.opacity *= Math.pow(0.0005, dt);
