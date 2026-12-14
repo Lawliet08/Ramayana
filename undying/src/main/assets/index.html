@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#120a14">
 <title>Ashwatthama: The Undying</title>
-<meta name="claude:search" content="A 3D action roguelite inspired by the Mahabharata. Play Ashwatthama, cursed by Krishna to wander for three thousand years, hunting the four shards of his forehead gem across Kurukshetra, Asirgarh Fort, monsoon Bombay and the end of Kali Yuga. Every death deepens the wound. Choose blessings named after divine astras and fight four bosses.">
+<meta name="claude:search" content="A 3D action roguelite inspired by the Mahabharata, with story cutscenes. Play Ashwatthama, cursed by Krishna to wander for three thousand years, hunting the six pieces of his forehead jewel across Kurukshetra, drowning Dvaraka, Ujjain, Asirgarh Fort, monsoon Bombay and the end of Kali Yuga. Fight pretas, vetalas and rakshasas and six bosses; every fall deepens the wound.">
 <style>
 :root{--gold:#e8b85a;--gold2:#ffd98a;--blood:#c8281e;--ink:#120a14;--panel:rgba(18,10,20,.86);--serif:'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -91,6 +91,15 @@ button{font-family:var(--serif);cursor:pointer;touch-action:manipulation}
 #storytext{font-size:clamp(15px,2.2vw,21px);line-height:1.5;color:#f8ead0;min-height:2.8em}
 #storydots{position:absolute;right:18px;bottom:6px;font-size:9px;color:var(--gold)}
 #skip{position:absolute;right:4%;top:10px}
+#story.cine:before,#story.cine:after{content:'';position:absolute;left:0;right:0;height:8vh;background:#000;pointer-events:none}
+#story.cine:before{top:0}#story.cine:after{bottom:0}
+#story.cine #storybox{left:0;right:0;bottom:0;padding:16vh 10% calc(8vh + 10px);background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.72) 55%);border:0;border-radius:0;box-shadow:none;text-align:center;min-height:0;z-index:1}
+#story.cine #speaker{position:static;display:inline-block;background:none;color:var(--gold2);padding:0;margin:0 0 3px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;text-shadow:0 1px 3px #000}
+#story.cine #storytext{min-height:0;font-size:clamp(14px,2.1vw,20px);text-shadow:0 2px 4px #000}
+#story.cine #storytext.narr{font-style:italic;color:#e8d8bc}
+#story.cine #storydots{display:none}
+#story.cine #storytitle{top:calc(8vh + 10px);z-index:1}
+#story.cine #skip{top:calc(8vh + 6px);z-index:2}
 #controls{z-index:8;background:rgba(0,0,0,.7)}
 #controls .panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,620px);padding:26px;text-align:center}
 #howtotext{white-space:pre-line;font-size:17px;line-height:1.6}
@@ -103,8 +112,8 @@ button{font-family:var(--serif);cursor:pointer;touch-action:manipulation}
 #erapanel{position:absolute;left:max(14px,env(safe-area-inset-left));top:62px;bottom:14px;width:min(40vw,340px);padding:12px;overflow:auto}
 #uppanel{position:absolute;right:max(14px,env(safe-area-inset-right));top:62px;bottom:14px;width:min(40vw,340px);padding:12px;overflow:auto}
 .ptitle{font-size:12px;letter-spacing:.2em;color:var(--gold);margin:0 0 8px;text-transform:uppercase}
-.era{display:block;width:100%;text-align:left;margin-bottom:8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(232,184,90,.5);background:linear-gradient(90deg,rgba(0,0,0,.4),color-mix(in srgb,var(--c,#5a2a1a) 35%,transparent));color:#fbecd0}
-.era b{display:block;font-size:17px}
+.era{display:block;width:100%;text-align:left;margin-bottom:6px;padding:7px 11px;border-radius:10px;border:1px solid rgba(232,184,90,.5);background:linear-gradient(90deg,rgba(0,0,0,.4),color-mix(in srgb,var(--c,#5a2a1a) 35%,transparent));color:#fbecd0}
+.era b{display:block;font-size:15px}
 .era small{display:block;font-size:12px;color:#d8c0a0;font-style:italic}
 .era i{display:block;font-size:11px;color:#ff9a7a;font-style:normal;margin-top:2px}
 .era.locked{opacity:.4;filter:grayscale(1)}
@@ -202,7 +211,7 @@ button{font-family:var(--serif);cursor:pointer;touch-action:manipulation}
 
 <div id="shrine" class="scr">
   <div id="shrinehead"><h3>THE SHRINE AT ASIRGARH</h3><div class="meta">💎 <span id="mshards">0</span> shards · <span id="myears">0</span> years wandered · <span id="mruns">0</span> runs</div></div>
-  <div id="erapanel" class="panel"><div class="ptitle">Hunt a shard</div><div id="eras"></div></div>
+  <div id="erapanel" class="panel"><div class="ptitle">Chapters</div><div id="eras"></div></div>
   <div id="uppanel" class="panel"><div class="ptitle">Offerings · permanent</div><div id="upgrades"></div></div>
   <button id="btnShrineBack" class="btn ghost">◂ Title</button>
 </div>

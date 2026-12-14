@@ -685,13 +685,13 @@ def trousers(acc, body, surf, color, top=None, hem=None, loose=0.006, slot='clot
         band(acc, surf, pts, nrm, 0.03, 0.004, 'wood', hexrgb(belt), up=[0, 1, 0])
 
 
-def kurta(acc, body, surf, color, length=0.45, sleeve=0.93, thick=0.0055, slot='cloth', flare=0.025, trim=None):
+def kurta(acc, body, surf, color, length=0.45, sleeve=0.93, thick=0.0055, slot='cloth', flare=0.025, trim=None, gap=0.012):
     """Long tunic: fitted top with long sleeves, a tail to mid-thigh over the trousers."""
     lv = O.levels(body)
     base = hexrgb(color)
     top_garment(acc, body, surf, color, lv['hip'] - 0.02, thick=thick, sleeve=sleeve, neck=0.05, slot=slot)
     hem = lv['hip'] + (lv['knee'] - lv['hip']) * length
-    skirt(acc, body, surf, color, border=trim or color, flare=flare, rise=-(lv['waist'] - lv['hip']) + 0.035, hem=hem, gap=0.012,
+    skirt(acc, body, surf, color, border=trim or color, flare=flare, rise=-(lv['waist'] - lv['hip']) + 0.035, hem=hem, gap=gap,
           folds=9, fold_amp=0.004, border_w=0.03, slot=slot)
 
 
