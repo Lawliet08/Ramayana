@@ -49,14 +49,19 @@ def dhoti(acc, body, surf, o):
         idx_ok = (cen[:, 1] < top) & (cen[:, 1] > hem)
         return idx_ok
 
-    def loose(P):
+    gather = o.get('gather', 0.8)
+
+    def loose(P):   # fitted at the waist, baggy over thigh and knee, gathered in at the hem with a soft overhang
         y = P[:, 1]
-        return o.get('loose', 0.028) * smoothstep(top - 0.02, top - 0.3, y) * (1 - 0.55 * smoothstep(knee, hem, y))
+        L = o.get('loose', 0.028)
+        g = 1 - gather * smoothstep(hem + 0.1, hem + 0.01, y)
+        puff = 0.15 * L * np.exp(-((y - (hem + 0.07)) / 0.04) ** 2) * gather
+        return L * smoothstep(top - 0.02, top - 0.3, y) * g + puff
 
     def folds(P):
         y = P[:, 1]
         a = leg_angle(body, P)
-        amp = 0.006 * smoothstep(top - 0.05, top - 0.25, y) * (1 - 0.4 * smoothstep(knee, hem, y))
+        amp = 0.006 * smoothstep(top - 0.05, top - 0.25, y) * (1 - 0.6 * smoothstep(hem + 0.08, hem, y))
         g = 0.0025 * smoothstep(top - 0.06, top, y) * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 26)
         return amp * np.sin(a * 7 + y * 9) + amp * 0.5 * np.sin(a * 13 - y * 23) + g
 
@@ -64,7 +69,7 @@ def dhoti(acc, body, surf, o):
 
     def color(V):
         y = V[:, 1]
-        c = np.tile(base, (len(V), 1))
+        c = np.tile(base, (len(V), 1)) * np.clip(1 + 12 * folds(V), 0.8, 1.12)[:, None]   # darker in the folds
         b = smoothstep(hem + 0.05, hem + 0.035, y)
         c = mix(c, border, b)
         if o.get('trim'):
@@ -72,13 +77,52 @@ def dhoti(acc, body, surf, o):
             c = mix(c, hexrgb(o['trim']), np.clip(t, 0, 1))
         if o.get('dirt'):
             c = c * (1 - o['dirt'] * smoothstep(hem + 0.25, hem, y))[:, None]
+        if False and o.get('patch'):   # (now geometry, see patch())
+            S = o['patch']
+            th = body.heads['thigh' + S]
+            cx, cy = th[0] - 0.005 * (1 if S == 'L' else -1), knee + (top - knee) * 0.38
+            pw, ph = 0.075, 0.095
+            dx, dy = np.abs(V[:, 0] - cx) / (pw / 2), np.abs(V[:, 1] - cy) / (ph / 2)
+            inside = (np.maximum(dx, dy) < 1) & (V[:, 2] > th[2])
+            c = np.where(inside[:, None], c * hexrgb(o.get('patch_color', '#cdbf9c')) / np.maximum(base, 1e-3), c)
+            edge = inside & (np.maximum(dx, dy) > 0.8)
+            stitch = edge & (np.sin((V[:, 0] - V[:, 1]) * 700) > -0.2)
+            c = np.where(stitch[:, None], c * 0.55, c)
         return np.clip(c, 0, 1)
-    P, f = Wd.helper_garment(acc, body, surf, 'helper-tights', lambda c: keep(c) & arm_free(body, c),
+    P, f = Wd.helper_garment(acc, body, surf, 'helper-tights', keep,
                              o.get('gap', 0.006), loose=loose, slot=o.get('slot', 'cloth'), color=color, folds=folds,
-                             ragged=o.get('ragged', 0.0))
+                             ragged=o.get('ragged', 0.0), hem_y=hem)
+    if o.get('patch'):
+        patch(acc, body, P, f, o['patch'], knee + (top - knee) * 0.4, o)
     if o.get('pleat', True):
-        pleat(acc, body, surf, top, knee + (hem - knee) * 0.2, o)
+        pleat(acc, body, surf, top, top + (knee - top) * o.get('pleat_to', 0.95), o)
+    if o.get('tuck'):    # the back end passed between the legs and tucked in at the back of the waist
+        pleat(acc, body, surf, top, top + (knee - top) * o['tuck'], o, back=True)
     return top
+
+
+def patch(acc, body, P, f, S, cy, o, w=0.07, h=0.085):
+    """A darned square of coarser cloth sewn onto the garment over one thigh, its edges stitched."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    bvh = BVHTree.FromPolygons([tuple(p) for p in P], f.tolist())
+    cx = body.heads['thigh' + S][0]
+    n = 9
+    V, C, Wt = [], [], []
+    base = hexrgb(o.get('patch_color', '#cfc2a0'))
+    for j in range(n):
+        for i in range(n):
+            u, v = i / (n - 1) - 0.5, j / (n - 1) - 0.5
+            org = np.array([cx + u * w, cy - v * h, 0.5])
+            loc, nn, fi, d = bvh.ray_cast(Vector(tuple(org)), Vector((0, 0, -1.0)), 1.0)
+            p = np.array(loc) if loc is not None else org - np.array([0, 0, 0.35])
+            V.append(p + np.array([0, 0, 0.0025]))
+            edge = max(abs(u), abs(v)) > 0.4
+            c = base * (0.55 if edge and (i + j) % 2 == 0 else 1.0) * (0.95 + 0.05 * ((i * 7 + j * 3) % 3))
+            C.append(c)
+            Wt.append(body.surf.weights_at(p))
+    F = [[j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i][::-1] for j in range(n - 1) for i in range(n - 1)]
+    acc.add(np.array(V), F, o.get('slot', 'cloth'), np.array(Wt), np.array(C))
 
 
 def arm_free(body, cen):
@@ -90,35 +134,41 @@ def arm_free(body, cen):
     return out
 
 
-def pleat(acc, body, surf, top, bottom, o):
-    """The fan of pleats tucked at the navel that hangs between the legs."""
+def pleat(acc, body, surf, top, bottom, o, back=False):
+    """The fan of pleats tucked at the navel that hangs between the legs (or the narrow tuck at the back)."""
     rows, cols = 9, 9
     V, F, W = [], [], []
     front = body.heads['hips'] + np.array([0, 0, 0.0])
+    sz = -1.0 if back else 1.0
+    loose = o.get('loose', 0.028)
+    zprev = None
     for r in range(rows):
         t = r / (rows - 1)
         y = top - 0.01 + (bottom - top) * t
-        hit = surf.ray(np.array([0, y, 0.0]) + np.array([0, 0, 0.25]), np.array([0, 0, -1.0]), 0.5)
-        z0 = (hit[0][2] if hit else front[2] + 0.12) + 0.012 + 0.03 * t
-        width = 0.05 + 0.05 * t
+        hit = surf.ray(np.array([0, y, 0.0]) + np.array([0, 0, 0.25 * sz]), np.array([0, 0, -sz]), 0.5)
+        zs = hit[0][2] if hit else None
+        if zs is None or (zprev is not None and (zs - zprev) * sz < -0.01):
+            zs = zprev if zprev is not None else front[2] + 0.1 * sz    # between the legs: keep falling straight
+        zprev = zs
+        z0 = zs + sz * (0.01 + (0.004 if back else 0.006 + loose * 0.5) * t)
+        width = ((0.022 + 0.012 * t) if back else (0.04 + 0.014 * t)) * o.get('pleat_w', 1.0)
         for c in range(cols):
             u = c / (cols - 1) - 0.5
-            zig = (0.012 + 0.008 * t) * (1 if c % 2 else -1)
-            V.append([u * width * 2, y, z0 + zig * 0.5])
-        wl, wr = 0.25 * t, 0.25 * t
+            zig = (0.012 + 0.008 * t) * (1 if c % 2 else -1) * (0.5 if back else 1.0)
+            V.append([u * width * 2, y, z0 + zig * 0.5 * sz])
         W.append(None)
     V = np.array(V)
     for r in range(rows - 1):
         for c in range(cols - 1):
             a = r * cols + c
-            F.append([a, a + 1, a + 1 + cols, a + cols])
+            F.append([a, a + 1, a + 1 + cols, a + cols] if back else [a, a + 1, a + 1 + cols, a + cols][::-1])   # facing away from the body
     Wt = []
     for v in V:
         t = (top - v[1]) / max(top - bottom, 1e-6)
         w = onehot('hips') * (1 - 0.5 * t) + (onehot('thighL') + onehot('thighR')) * 0.25 * t
         Wt.append(w)
     base = hexrgb(o.get('pleat_color', o['color']))
-    C = np.array([base * (0.82 + 0.18 * ((i % cols) % 2)) for i in range(len(V))])
+    C = np.array([base * (0.8 + 0.2 * ((i % cols) % 2)) for i in range(len(V))])
     border = hexrgb(o.get('border', o['color']))
     C[-cols:] = border
     acc.add(V, F, o.get('slot', 'cloth'), np.array(Wt), C)

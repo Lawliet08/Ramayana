@@ -194,10 +194,10 @@ def vertex_normals(v, faces):
 
 # ---------------------------------------------------------------- eyes
 
-def eyeball(acc, body, center, r, iris, glow=None, nb=None):
+def eyeball(acc, body, center, r, iris, glow=None, nb=None, look_down=0.1):
     """A UV sphere with its pole looking forward, so the iris and pupil are clean rings."""
     rings, segs = 12, 18
-    fwd = unit(body.hz * 0.96 + body.hx * (0.04 if center[0] > 0 else -0.04))
+    fwd = unit(body.hz * 0.96 + body.hx * (0.04 if center[0] > 0 else -0.04) - body.hy * look_down)
     u = unit(np.cross(body.hy, fwd)); w2 = np.cross(fwd, u)
     verts, cols, faces = [], [], []
     angs = [0, 0.13, 0.2, 0.36, 0.44, 0.52, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, math.pi]
@@ -219,13 +219,33 @@ def eyeball(acc, body, center, r, iris, glow=None, nb=None):
     for i in range(len(angs) - 1):
         for s in range(segs):
             a0 = i * segs + s; a1 = i * segs + (s + 1) % segs
-            faces.append([a0, a1, a1 + segs, a0 + segs])
+            faces.append([a0, a0 + segs, a1 + segs, a1])   # wound counter-clockwise seen from outside
     W = np.zeros(len(NAMES)); W[NAMES.index('head')] = 1
     slot = 'glow' if glow else 'eye'
     acc.add(verts, faces, slot, W, cols)
 
 
 # ---------------------------------------------------------------- skin painting
+
+def cavity(body, idx):
+    """Signed mean curvature proxy per vertex (positive on ridges, negative in hollows), smoothed."""
+    q = body.B.group_faces('body')
+    v = body.v
+    n = len(v)
+    S = np.zeros((n, 3)); cnt = np.zeros(n)
+    for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)):
+        np.add.at(S, q[:, a], v[q[:, b]]); np.add.at(cnt, q[:, a], 1)
+        np.add.at(S, q[:, b], v[q[:, a]]); np.add.at(cnt, q[:, b], 1)
+    lap = v - S / np.maximum(cnt, 1)[:, None]
+    N = vertex_normals(v, q)
+    c = np.einsum('ij,ij->i', lap, N)
+    for _ in range(2):   # blur over the neighbours so it reads as form, not mesh noise
+        T = np.zeros(n); k = np.zeros(n)
+        for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)):
+            np.add.at(T, q[:, a], c[q[:, b]]); np.add.at(k, q[:, a], 1)
+        c = 0.5 * c + 0.5 * T / np.maximum(k, 1)
+    return c[idx]
+
 
 def paint_skin(body, idx, spec):
     """Per-vertex skin albedo (sRGB 0..1) for body vertices idx."""
@@ -235,6 +255,9 @@ def paint_skin(body, idx, spec):
     ax = np.abs(x)
     skin = hexrgb(spec.get('skin', '#9a6a4c'))
     col = np.tile(skin, (len(idx), 1))
+    if spec.get('cavity', 1.0):   # muscle definition: darken the hollows between forms, lift the ridges
+        cv = cavity(body, idx)
+        col = col * np.clip(1 + cv * 9.0 * spec.get('cavity', 1.0), 0.72, 1.12)[:, None]
     head = body.W[idx, body.gi['head']] + body.W[idx, body.gi['neck']] * 0.5
     # warmer, redder extremities: cheeks, nose, ears, lips; knuckles
     redden = hexrgb(spec.get('blush', '#b0503a'))
@@ -321,30 +344,67 @@ def build(name, spec):
     body = Body(spec)
     B = body.B
     acc = Acc(len(NAMES))
+    import outfits as O
+    import wardrobe as Wd
+    import items as I
+    surf = Wd.Surf(body)
+    body.surf = surf
     faces = B.group_faces('body')
     keep = np.unique(faces)
     remap = -np.ones(B.n, int); remap[keep] = np.arange(len(keep))
     col = paint_skin(body, keep, spec)
     col = paint_marks(body, keep, col, spec)
-    acc.add(body.v[keep], remap[faces].tolist(), 'skin', body.W[keep], col)
-    import outfits as O
-    import wardrobe as Wd
-    surf = Wd.Surf(body)
-    body.surf = surf
-    if spec.get('hair'):
-        O.hair(acc, body, surf, spec['hair'])
+    fh = dict(spec.get('forehead') or {})
+    vskin = body.v[keep]
+    if fh:   # the jewel (or the socket it was torn from) lights the skin around it
+        fc, fn = I.face_point(body, surf, 0, fh.get('dy', 0.045))
+        col = I.halo_paint(body, keep, col, fc, fh.pop('halo_r', 0.03), fh.pop('halo', '#E8692A'), fh.pop('halo_k', 0.5))
+        if fh.get('kind', 'wound') == 'wound':
+            vskin, sd = I.socket(body, vskin, fc, fn, fh.get('w', 0.035), fh.get('h', 0.05), fh.get('depth', 0.004))
+            col = mix(col, hexrgb('#4a0c08'), np.clip(smoothstep(1.05, 0.8, sd) * (np.abs((body.v[keep] - fc) @ fn) < 0.015), 0, 1))
+            from mathutils import Vector
+            from mathutils.bvhtree import BVHTree
+            bvh = BVHTree.FromPolygons([tuple(p) for p in vskin], remap[faces].tolist())
+
+            def proj(q, z, bvh=bvh, fn=fn):
+                hit = bvh.ray_cast(Vector(tuple(q + fn * 0.02)), Vector(tuple(-fn)), 0.05)
+                return (np.array(hit[0]) if hit[0] is not None else q) + fn * z
+            fh['proj'] = proj
+    acc.add(vskin, remap[faces].tolist(), 'skin', body.W[keep], col)
+    body.skin_col = np.zeros((len(body.v), 3)); body.skin_col[keep] = col
+    if fh:
+        I.forehead_diamond(acc, body, surf, **fh)
+    hs = spec.get('hair')
+    if hs:
+        kw = {k: v for k, v in hs.items() if k != 'kind'}
+        if hs.get('kind') == 'jata':
+            I.jata(acc, body, surf, skin=spec.get('skin'), **kw)
+        elif hs.get('kind') == 'topknot':
+            I.topknot(acc, body, surf, skin=spec.get('skin'), **kw)
+        else:
+            O.hair(acc, body, surf, hs)
+    hair_c = spec.get('hair_color', '#141010')
     if spec.get('brow_geo', True) and spec.get('brows', True):
-        Wd.brows(acc, body, surf, spec.get('brow_color', spec.get('hair_color', '#141010')), thick=spec.get('brow_thick', 1.0))
+        Wd.brows(acc, body, surf, spec.get('brow_color', hair_c), thick=spec.get('brow_thick', 1.0), lift=spec.get('brow_lift', 0.0),
+                 angle=spec.get('brow_angle', 0.0))
     if spec.get('beard'):
-        Wd.beard(acc, body, surf, spec['beard'], spec.get('beard_color', spec.get('hair_color', '#141010')), length=spec.get('beard_len', 0.0))
+        Wd.beard(acc, body, surf, spec['beard'], spec.get('beard_color', hair_c), length=spec.get('beard_len', 0.0),
+                 gray=spec.get('beard_gray', 0.0), skin=spec.get('skin'))
     elif spec.get('mustache'):
-        Wd.mustache(acc, body, surf, spec.get('hair_color', '#141010'), up=spec['mustache'] == 'up')
+        mu = spec['mustache']
+        if isinstance(mu, dict):
+            Wd.mustache(acc, body, surf, mu.get('color', hair_c), up=mu.get('up', False), size=mu.get('size', 1.0),
+                        droop=mu.get('droop', 1.0), part=mu.get('part', 0.0))
+        else:
+            Wd.mustache(acc, body, surf, hair_c, up=mu == 'up')
     lo = spec.get('lower')
     if lo:
         {'dhoti': O.dhoti, 'lungi': O.lungi}[lo['kind']](acc, body, surf, lo)
     for item in spec.get('items', []):
         kind, kw = item[0], dict(item[1]) if len(item) > 1 else {}
-        if kind == 'sash':
+        if kind in I.ITEMS:
+            I.ITEMS[kind](acc, body, surf, **kw)
+        elif kind == 'sash':
             O.sash(acc, body, surf, O.levels(body)['waist'] - 0.005, **kw)
         elif kind == 'shawl':
             O.shawl(acc, body, surf, **kw)
@@ -360,6 +420,8 @@ def build(name, spec):
                 O.bracelet(acc, body, surf, S, **kw)
         elif kind == 'necklace':
             O.necklace(acc, body, surf, **kw)
+        else:
+            raise KeyError('unknown item ' + kind)
     eye_c = spec.get('iris', '#3a2012')
     for c in (body.eyeL, body.eyeR):
         eyeball(acc, body, c, body.eye_r, eye_c, glow=spec.get('glow_eyes'))

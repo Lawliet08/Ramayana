@@ -62,6 +62,17 @@ class Surf:
         loc, n, i, d = self.nearest(p)
         return self.bary_weights(loc, i)
 
+    def color_at(self, P, default):
+        """The painted skin colour under points P (falls back to `default` before painting)."""
+        C = getattr(self.body, 'skin_col', None)
+        if C is None:
+            return np.tile(default, (len(P), 1))
+        out = np.zeros((len(P), 3))
+        for k, p in enumerate(P):
+            loc, n, i, d = self.nearest(p)
+            out[k] = self.bary(loc, i) @ C[self.tris[i]]
+        return out
+
     def project(self, p, gap):
         """Push point p out of the body so it floats at least `gap` above the skin."""
         loc, n, i, d = self.nearest(p)
@@ -139,23 +150,33 @@ def subdivide(V, F, attrs=()):
     return np.array(V), out, [np.array(a) for a in A]
 
 
-def layer(acc, surf, face_sel, levels, thick_fn, color_fn, slot, weights=None):
+def layer(acc, surf, face_sel, levels, thick_fn, color_fn, slot, weights=None, smooth_edges=0):
     """A layer conforming to the skin (hair cap, beard, tight cloth, armour): the selected body
-    faces are subdivided, projected back onto the skin and lifted by thick_fn(P, N)."""
+    faces are subdivided, projected back onto the skin and lifted by thick_fn(P, N).
+    smooth_edges relaxes the open edges along the skin so a cut-out reads as a clean curve."""
     vs, f = submesh(surf.quads, face_sel)
     V = surf.V[vs]
     W = surf.body.W[vs]
     F = f.tolist()
     for _ in range(levels):
         V, F, (W,) = subdivide(V, F, (W,))
+    if smooth_edges:
+        V = np.array(V)
+        for loop in boundary_loops(F):
+            if len(loop) < 6:
+                continue
+            L = np.array(loop)
+            for _ in range(smooth_edges):
+                Q = V[L]
+                V[L] = 0.5 * Q + 0.25 * (np.roll(Q, 1, 0) + np.roll(Q, -1, 0))
     P = np.zeros_like(V); N = np.zeros_like(V)
     for i, p in enumerate(V):
         loc, n, ti, d = surf.nearest(p)
         P[i] = loc; N[i] = n
-        if levels:
+        if levels or smooth_edges:
             W[i] = surf.bary_weights(loc, ti)
-    t = thick_fn(P, N)
-    out = P + N * t[:, None]
+    t = np.asarray(thick_fn(P, N))
+    out = P + (N * t[:, None] if t.ndim == 1 else t)   # thick_fn gives a lift along the normal, or offset vectors
     C = color_fn(P) if callable(color_fn) else color_fn
     acc.add(out, F, slot, W if weights is None else weights, C)
     return out, F, P, N
@@ -214,13 +235,17 @@ def tube_mesh(pts, radius, segs=6, flat=1.0, normal_hint=None, cap_end=True):
 # ---------------------------------------------------------------- garments from MakeHuman helpers
 
 def helper_garment(acc, body, surf, group, keep, gap, loose=None, slot='cloth', color=None, folds=None, hem=0.006,
-                   weights_from='helper', ragged=0.0):
+                   weights_from='helper', ragged=0.0, arms=False, hem_y=None):
     """Cut a garment out of a MakeHuman helper mesh (skirt / tights) and fit it over the body.
     keep(p) -> bool per face centroid; gap/loose(p) give the offset above the skin."""
     B = body.B
     faces = B.group_faces(group)
     cen = body.v[faces].mean(1)
     kf = keep(cen)
+    if not arms:   # the tights helper has sleeves: drop every face that follows an arm
+        g = body.gi
+        aw = sum(body.W[:, g[n]] for n in ('armL', 'foreL', 'handL', 'armR', 'foreR', 'handR'))
+        kf = kf & (aw[faces].max(1) < 0.25)
     vs, f = submesh(faces, kf)
     P = body.v[vs].copy()
     W = body.W[vs].copy()
@@ -236,6 +261,10 @@ def helper_garment(acc, body, surf, group, keep, gap, loose=None, slot='cloth', 
     if folds is not None:
         P = P + N * folds(P)[:, None]
     loops = boundary_loops(f.tolist())
+    if hem_y is not None:   # a level hem: the cut follows the mesh rows, so snap the bottom edge to one height
+        for loop in loops:
+            if P[loop, 1].mean() < body.heads['hips'][1] - 0.1:
+                P[loop, 1] = hem_y
     if ragged:
         for loop in loops:
             ys = P[loop, 1]
@@ -312,6 +341,10 @@ def band(acc, surf, pts, nrm, width, thick, slot, color, closed=True, weights=No
     if not closed:
         F.append([3, 2, 1, 0]); e = (n - 1) * 4; F.append([e, e + 1, e + 2, e + 3])
     V = np.array(V)
+    # the outer face (between corners 1 and 2) must face along the surface normal, else flip everything
+    a, b2, c2 = V[1], V[2], V[6 if n > 1 else 2]
+    if np.cross(b2 - a, c2 - b2) @ unit(nrm[0]) < 0:
+        F = [f[::-1] for f in F]
     W = np.array([surf.weights_at(p) for p in V]) if weights is None else weights
     acc.add(V, F, slot, W, color)
 
@@ -361,6 +394,10 @@ def skull(body):
     return c
 
 
+HAIRLINE = [(0, 0.045), (30, 0.036), (55, 0.012), (68, -0.015), (76, -0.045), (84, -0.03), (92, -0.02),
+            (104, -0.022), (114, -0.06), (140, -0.09), (180, -0.105)]
+
+
 def scalp_mask_at(body, P, style):
     """0..1 hair coverage at points P near the head (plus azimuth and skull-relative coords)."""
     c = skull(body)
@@ -368,8 +405,7 @@ def scalp_mask_at(body, P, style):
     x, y, z = d @ body.hx, d @ body.hy, d @ body.hz
     th = np.degrees(np.arctan2(x, z))  # 0 = front, +-90 = sides, 180 = back
     a = np.abs(th)
-    keys = style.get('hairline', [(0, 0.045), (30, 0.036), (55, 0.012), (68, -0.015), (76, -0.045), (84, -0.03), (92, -0.02),
-                                  (104, -0.022), (114, -0.06), (140, -0.09), (180, -0.105)])
+    keys = style.get('hairline', HAIRLINE)
     ka = np.array([k[0] for k in keys]); kh = np.array([k[1] for k in keys])
     h = np.interp(a, ka, kh) + style.get('hairline_shift', 0.0)
     m = smoothstep(h - 0.004, h + 0.008, y)
@@ -385,7 +421,7 @@ def scalp_mask(body, idx, style):
     return m * smoothstep(0.3, 0.7, head), th, xyz
 
 
-def hair_cap(acc, body, surf, style, color):
+def hair_cap(acc, body, surf, style, color, edge=None):
     """A sculpted cap: the scalp lifted with strand grooves, its edge melting into the skin."""
     q = surf.quads
     allv = np.arange(len(body.v))
@@ -395,15 +431,20 @@ def hair_cap(acc, body, surf, style, color):
     groove = style.get('grooves', 30)
     base = hexrgb(color)
 
+    keys = style.get('hairline', HAIRLINE)
+    ka = np.array([k[0] for k in keys]); kh = np.array([k[1] for k in keys])
+
     def thick(P, N):
         mv, tv, (xx, yy, zz) = scalp_mask_at(body, P, style)
+        above = yy - (np.interp(np.abs(tv), ka, kh) + style.get('hairline_shift', 0.0))
+        ramp = smoothstep(-0.004, style.get('ramp', 0.03), above)
         top = smoothstep(-0.02, 0.06, yy)
         back = smoothstep(90, 170, np.abs(tv))
         t = 0.002 + vol * (0.45 + 0.55 * top) + style.get('back_volume', 0.004) * back * smoothstep(-0.1, -0.03, yy)
         g = np.sin(np.radians(tv) * groove + np.sin(yy * 70) * 0.7)
         clump = np.sin(np.radians(tv) * groove * 0.37 + 1.3) * 0.5 + 0.5
         t = t * (1 + style.get('groove_depth', 0.3) * g * smoothstep(0.3, 0.9, mv)) * (1 + 0.25 * clump * style.get('clumpy', 0))
-        return t * smoothstep(0.0, 0.9, mv)
+        return t * smoothstep(0.0, 0.9, mv) * (0.15 + 0.85 * ramp) + 0.0004
 
     def col(P):
         mv, tv, (xx, yy, zz) = scalp_mask_at(body, P, style)
@@ -412,6 +453,9 @@ def hair_cap(acc, body, surf, style, color):
         if style.get('gray'):
             streak = (np.sin(np.radians(tv) * 11.0 + 2) > 0.55) * style['gray']
             c = mix(c, hexrgb('#8a8680'), streak * 0.7)
+        if edge is not None:   # the hairline melts into the skin instead of ending in a saw-tooth
+            sk = surf.color_at(P, hexrgb(edge))
+            c = mix(sk * 0.9 + base * 0.1, c, smoothstep(0.08, 0.7, mv))
         return np.clip(c, 0, 1)
     layer(acc, surf, sel, style.get('levels', 1), thick, col, 'hair')
     return m
@@ -494,48 +538,67 @@ def brows(acc, body, surf, color, thick=1.0, lift=0.0, angle=0.0, segs=4):
             q, nn, i = surf.surface_point(p, 0.0006)
             out.append(q); nrm.append(nn)
         out = np.array(out)
-        r = np.array([0.0036, 0.0042, 0.004, 0.0036, 0.003, 0.0022, 0.0012]) * thick
-        V, F = tube_mesh(out, r, segs=segs, flat=0.22, normal_hint=np.array(nrm))
-        acc.add(V, F, 'hair', onehot('head'), hexrgb(color))
+        r = np.array([0.0033, 0.004, 0.0038, 0.0034, 0.0028, 0.002, 0.001]) * thick
+        V, F = tube_mesh(out, r, segs=segs, flat=0.3, normal_hint=np.array(nrm))
+        C = np.array([hexrgb(color) * (1.0 + 0.35 * (i // segs) / 6) for i in range(len(V))])
+        acc.add(V, F, 'hair', onehot('head'), np.clip(C, 0, 1))
 
 
 def beard_mask_at(body, P, kind):
+    """0..1 beard coverage: under the nose, round the mouth, the jaw and chin, up the cheeks to the
+    sideburns in front of the ears, and under the jaw fading down the throat; the lips stay bare."""
     L = body.local(P)
     x, y, z = L[:, 0], L[:, 1], L[:, 2]
     m0 = body.local(body.mouth[None])[0]
     ax = np.abs(x)
-    cheek_top = -0.024 - 0.25 * np.clip(ax - 0.03, 0, None) ** 1.2
-    m = smoothstep(cheek_top + 0.004, cheek_top - 0.01, y) * smoothstep(-0.115, -0.085, z)
-    m = m * smoothstep(-0.15, -0.115, y + 0.5 * np.clip(z + 0.02, None, 0))   # under the jaw, fading down the throat
-    lips = np.exp(-((x / 0.027) ** 4 + ((y - m0[1]) / 0.009) ** 2)) * (z > m0[2] - 0.025)
-    m = m * (1 - np.clip(lips * 1.2, 0, 1))
+    my = (body.local(body.mouthL[None])[0][1] + m0[1]) / 2 - 0.002      # the line between the lips
+    nose = body.local(body.nose[None])[0][1]
+    top = np.interp(ax, [0.0, 0.016, 0.026, 0.04, 0.052, 0.062, 0.07, 0.08],
+                    [nose - 0.005, nose - 0.008, my + 0.008, my + 0.006, -0.05, -0.034, -0.014, 0.004])
+    m = smoothstep(top + 0.003, top - 0.006, y)
+    m = m * smoothstep(-0.078, -0.06, z)                                                   # stop in front of the ear
+    m = m * smoothstep(-0.145, -0.118, y + 0.55 * np.clip(z - m0[2] + 0.04, None, 0))     # under the jaw, fading down the throat
+    lips = np.exp(-((x / 0.024) ** 4 + ((y - my) / 0.0085) ** 2)) * (z > m0[2] - 0.025)
+    m = m * (1 - np.clip(lips * 1.25, 0, 1))
     if kind == 'goatee':
         m = m * smoothstep(0.04, 0.02, ax)
     return np.clip(m, 0, 1), (x, y, z)
 
 
-def beard(acc, body, surf, kind, color, length=0.0, gray=0.0):
+def beard(acc, body, surf, kind, color, length=0.0, gray=0.0, skin=None):
+    """A beard as one soft mass lying on the skin: fuller on the chin, thinner on the cheeks and
+    the upper lip (where the mustache sits), broad clumps in the shape, grey streaks in the colour."""
     q = surf.quads
     head = body.W[:, body.gi['head']] + body.W[:, body.gi['neck']] * 0.6
     m, _ = beard_mask_at(body, body.v, kind)
     m = m * np.clip(head, 0, 1)
     sel = (m[q] > 0.02).any(1)
     base = hexrgb(color)
+    my = (body.local(body.mouthL[None])[0][1] + body.local(body.mouth[None])[0][1]) / 2
 
-    def thick(P, N):
+    def thick(P, N):   # offsets: along the skin normal, bending downwards under the chin
         mv, (x, y, z) = beard_mask_at(body, P, kind)
-        chin = smoothstep(-0.035, -0.09, y)
-        t = (0.0025 + 0.006 * chin + length * 0.5 * chin)
-        g = np.sin(x * 700 + np.sin(y * 300) * 1.5)
-        t = t * (1 + 0.3 * g)
-        return t * smoothstep(0.0, 0.8, mv)
+        jaw = smoothstep(my, my - 0.035, y)
+        chin = jaw * np.exp(-(x / 0.038) ** 2)
+        t = 0.0028 + 0.0035 * jaw + length * chin
+        lip = np.exp(-((x / 0.03) ** 2 + ((y - (my + 0.014)) / 0.008) ** 2))
+        t = t * (1 - 0.7 * lip)
+        clump = 0.13 * np.sin(x * 260 + np.sin(y * 90) * 0.8) + 0.07 * np.sin(x * 610 + y * 40)   # strands run downwards
+        t = t * (1 + clump) * smoothstep(0.0, 0.55, mv) + 0.0004
+        d = unit(N - body.hy[None] * (0.9 * chin)[:, None] - body.hz[None] * (0.25 * chin)[:, None])
+        return d * t[:, None]
 
     def col(P):
         mv, (x, y, z) = beard_mask_at(body, P, kind)
-        g = np.sin(x * 700 + np.sin(y * 300) * 1.5)
-        c = np.tile(base, (len(P), 1)) * (0.85 + 0.15 * g)[:, None]
+        g = np.sin(x * 260 + np.sin(y * 90) * 0.8)
+        c = np.tile(base, (len(P), 1)) * (0.84 + 0.16 * g)[:, None]
         if gray:
-            c = mix(c, hexrgb('#9a948c'), np.clip((np.sin(x * 230 + y * 90) > 0.3) * gray + smoothstep(-0.05, -0.1, y) * gray * 0.5, 0, 1))
+            streak = np.clip((np.sin(x * 520 + y * 140 + np.sin(y * 90) * 2.0) - 0.72) / 0.28, 0, 1)
+            chin = smoothstep(my - 0.01, my - 0.05, y) * np.exp(-(x / 0.03) ** 2)
+            c = mix(c, hexrgb('#8E877E'), np.clip(streak * gray * 1.5 + chin * gray * 0.35, 0, 0.85))
+        if skin is not None:   # at the edge the layer lies on the skin in the skin's own colour: no saw-tooth outline
+            sk = surf.color_at(P, hexrgb(skin))
+            c = mix(sk * 0.9 + base * 0.1, c, smoothstep(0.08, 0.7, mv))
         return np.clip(c, 0, 1)
     layer(acc, surf, sel, 1, thick, col, 'hair')
     if length > 0.03:   # a long beard: locks from the chin and jaw falling onto the chest
@@ -548,22 +611,26 @@ def beard(acc, body, surf, kind, color, length=0.0, gray=0.0):
             pts = comb_lock(surf, loc, nn, dirn, length * (1 - 0.3 * abs(a)), 8, 0.008, gravity=0.35, stiff=0.85, seed=k + 3)
             lock_geometry(acc, surf, pts, 0.016 - 0.004 * abs(a), 0.009, color, tip_w=0.2, gray=gray)
     if kind in ('full', 'long', 'short'):
-        mustache(acc, body, surf, color, up=False, gray=gray)
+        mustache(acc, body, surf, color, up=False, gray=gray, size=1.3, gap=0.0045)
 
 
-def mustache(acc, body, surf, color, up=False, size=1.0, gray=0.0):
+def mustache(acc, body, surf, color, up=False, size=1.0, gray=0.0, gap=0.0022, droop=1.0, part=0.0):
+    """Two tapered, flattened strands from the middle of the upper lip to the mouth corners
+    (part > 0 leaves a gap at the philtrum)."""
     m = body.mouth
     for s, corner in ((1, body.mouthL), (-1, body.mouthR)):
         pts = []
-        for k in range(6):
-            t = k / 5
-            p = m + body.hy * 0.009 + (corner - m) * t * 1.15 + body.hx * s * 0.006 * t
-            p = p + body.hy * ((0.006 * t * t) if up else (-0.012 * t * t)) * size
+        for k in range(7):
+            t = part + (1 - part) * k / 6
+            p = m + body.hy * 0.0095 + (corner - m) * t * 1.18 + body.hx * s * 0.004 * t
+            p = p + body.hy * ((0.006 * t * t) if up else (-0.013 * droop * t ** 2.2)) * size
             pts.append(p)
         out, nrm = [], []
         for p in pts:
-            q, nn, i = surf.surface_point(p, 0.0025)
+            q, nn, i = surf.surface_point(p, gap)
             out.append(q); nrm.append(nn)
-        r = np.array([0.0045, 0.0055, 0.0055, 0.0048, 0.0035, 0.0018]) * size
-        V, F = tube_mesh(np.array(out), r, segs=5, flat=0.5, normal_hint=np.array(nrm))
-        acc.add(V, F, 'hair', onehot('head'), mix(hexrgb(color), hexrgb('#9a948c'), gray * 0.6))
+        r = np.array([0.0032, 0.0046, 0.005, 0.0048, 0.0042, 0.003, 0.0015]) * size
+        V, F = tube_mesh(np.array(out), r, segs=6, flat=0.45, normal_hint=np.array(nrm))
+        k = len(V)
+        C = np.array([mix(hexrgb(color), hexrgb('#8E877E'), gray * 0.5 * ((i // 6) % 3 == 1)) for i in range(k)])
+        acc.add(V, F, 'hair', onehot('head'), C)

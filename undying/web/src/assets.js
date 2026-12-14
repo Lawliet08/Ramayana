@@ -41,7 +41,7 @@ function geometry(desc, key) {
     col = new Float32Array(N3);
     const ao = o, c0 = o + n;
     for (let i = 0; i < n; i++) {
-      const a = b[ao + i] / 255;
+      const a = 0.3 + 0.7 * b[ao + i] / 255;   // softened: the baked occlusion is strong on cloth hanging close to the body
       for (let k = 0; k < 3; k++) col[i * 3 + k] = LIN[b[c0 + k * n + i]] * a;
     }
     o += n * 4;
@@ -72,26 +72,31 @@ function geometry(desc, key) {
 /* ---------- materials: lambert + vertex AO + a shared rim light ---------- */
 export const rim = { value: new THREE.Color('#ff9a60') };
 const DEFAULT_COLORS = { skin: '#8a5a3e', cloth: '#6a3a20', cloth2: '#3a2a20', gold: '#c8a040', hair: '#141012', dark: '#201410', eye: '#140a08', glow: '#ff5020', metal: '#b8bcc8', white: '#d8d0c0', wood: '#4a2c18', accent: '#5a2030' };
-function charMaterial(slot, color, glowI, side) {
-  const glow = slot === 'glow';
-  const m = new THREE.MeshLambertMaterial({ color: glow ? '#000000' : color, vertexColors: !glow, side: side ? THREE.DoubleSide : THREE.FrontSide });
+function charMaterial(slot, color, glowI, side, vc) {
+  const glow = slot === 'glow', shiny = slot === 'metal' || slot === 'gold';
+  const opts = { color: glow ? '#000000' : color, vertexColors: !glow || !!vc, side: side ? THREE.DoubleSide : THREE.FrontSide };
+  const m = shiny ? new THREE.MeshPhongMaterial(Object.assign(opts, { shininess: slot === 'gold' ? 46 : 30,
+    specular: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35).multiplyScalar(slot === 'gold' ? 0.75 : 0.45) }))
+    : new THREE.MeshLambertMaterial(opts);
   if (glow) { m.emissive.set(color); m.emissiveIntensity = glowI; }
-  if (slot === 'metal' || slot === 'gold') { m.emissive.set(color).multiplyScalar(0.12); }
+  if (shiny) { m.emissive.set(color).multiplyScalar(0.12); }
   m.userData.e0 = m.emissive.clone(); m.userData.ei0 = m.emissiveIntensity; m.userData.slot = slot;
+  const glowVC = glow && vc;   // per-vertex glow falloff: the vertex colour scales the emissive colour
   m.onBeforeCompile = sh => {
     sh.uniforms.rimColor = rim;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 rimColor;')
+      .replace('#include <emissivemap_fragment>', glowVC ? '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor;' : '#include <emissivemap_fragment>')
       .replace('#include <opaque_fragment>', 'float rimK = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\noutgoingLight += rimColor * pow(rimK, 3.0) * 0.55;\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'rim';
+  m.customProgramCacheKey = () => glowVC ? 'rim-gvc' : 'rim';
   return m;
 }
-function materialsFor(geo, colors, glowI, tint) {
+function materialsFor(geo, colors, glowI, tint, vc) {
   return geo.userData.groups.map(([slot]) => {
     let c = colors[slot] || DEFAULT_COLORS[slot];
     if (tint && (slot === 'skin' || slot === 'cloth')) c = '#' + new THREE.Color(c).lerp(new THREE.Color(tint.color), tint.k).getHexString();
-    return charMaterial(slot, c, glowI, slot === 'cloth' || slot === 'accent' || slot === 'hair' || slot === 'cloth2');
+    return charMaterial(slot, c, glowI, slot === 'cloth' || slot === 'accent' || slot === 'hair' || slot === 'cloth2', vc);
   });
 }
 
@@ -112,7 +117,7 @@ export function makeModel(name, opts = {}) {
   }
   bones[0].updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(bones);
-  const mats = materialsFor(geo, colors, info.glow || 1.6, opts.tint);
+  const mats = materialsFor(geo, colors, info.glow || 1.6, opts.tint, info.mesh.vc);
   const mesh = new THREE.SkinnedMesh(geo, mats);
   mesh.add(bones[0]);
   mesh.bind(skeleton);
@@ -121,7 +126,7 @@ export function makeModel(name, opts = {}) {
   const props = {};
   for (const pr of info.props || []) {
     const pg = geometry(pr.mesh, name + ':' + pr.name);
-    const pm = new THREE.Mesh(pg, materialsFor(pg, colors, info.glow || 1.6));
+    const pm = new THREE.Mesh(pg, materialsFor(pg, colors, info.glow || 1.6, null, pr.mesh.vc));
     pm.castShadow = true;
     byName[pr.bone].add(pm);
     props[pr.name] = pm;

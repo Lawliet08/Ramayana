@@ -208,8 +208,32 @@ def build_mh(name, spec):
         pts['hand' + S] = ['hand' + S, *[round(float(c), 5) for c in (body.grip[S] - body.heads['hand' + S])]]
     colors = {s: '#ffffff' for s in ('skin', 'cloth', 'cloth2', 'hair', 'dark', 'eye', 'white', 'wood', 'accent', 'extra', 'sclera')}
     colors.update(spec.get('colors', {}))
-    return dict(kind='humanoid', bones=bones, mesh=data, props=[], pts=pts, height=round(body.height, 4),
+    props = [mh_prop(body, kind, bone) for kind, bone in spec.get('props', [])]
+    return dict(kind='humanoid', bones=bones, mesh=data, props=props, pts=pts, height=round(body.height, 4),
                 colors=colors, glow=spec.get('glowI', 1.6), floats=False)
+
+
+def mh_prop(body, kind, bone):
+    """A rigid weapon in a gripping hand: built along +Z with its grip at the origin, then turned so the
+    blade leaves the fist past the thumb (pinky knuckle -> index knuckle) with its edges vertical."""
+    import items
+    S = bone[-1]
+    J = body.J
+    z = mhchar.unit(J['finger2-1.%s____head' % S] - J['finger5-1.%s____head' % S])
+    y = mhchar.unit(np.array([0, 1.0, 0]) - z * z[1])
+    x = np.cross(y, z)
+    R = np.stack([x, y, z], 1)
+    org = body.grip[S] - body.heads[bone]
+    acc = mhchar.Acc(len(mhchar.NAMES))
+    w = np.zeros(len(mhchar.NAMES)); w[mhchar.NAMES.index(bone)] = 1
+    flat = []
+    for V, F, slot, col in items.sword_parts(kind):
+        acc.add(org + np.asarray(V) @ R.T, F, slot, w, col)
+        flat += [slot in ('metal', 'gold', 'white')] * len(F)
+    ob = acc.to_object('prop_' + kind)
+    for p, f in zip(ob.data.polygons, flat):
+        p.use_smooth = not f
+    return dict(name=kind, bone=bone, mesh=mesh_data(ob, [bone], ao=False, rigid_bone=bone))
 
 
 def main():

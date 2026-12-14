@@ -253,8 +253,9 @@ export class Animator {
       B.fore2L.quaternion.copy(B.foreL.quaternion); B.fore2R.quaternion.copy(B.foreR.quaternion);
     }
     const sp = L.speed, t = L.t;
-    if (B.capeA) { B.capeA.quaternion.setFromAxisAngle(X, -(0.12 + sp * 0.5 + Math.sin(t * 6) * 0.05 * (0.3 + sp))); B.capeB.quaternion.setFromAxisAngle(X, -(0.06 + sp * 0.35 + Math.sin(t * 6 - 1) * 0.08 * (0.3 + sp))); }
-    if (B.hairA) { B.hairA.quaternion.setFromAxisAngle(X, -(0.05 + sp * 0.3 + Math.sin(t * 5) * 0.04)); B.hairB.quaternion.setFromAxisAngle(X, -(0.04 + sp * 0.25 + Math.sin(t * 5 - 1) * 0.05)); }
+    // cloth and hair hanging behind the body trail backwards (+X rotation swings what hangs below a bone towards -Z)
+    if (B.capeA) { B.capeA.quaternion.setFromAxisAngle(X, 0.02 + sp * 0.45 + Math.sin(t * 6) * 0.04 * (0.3 + sp)); B.capeB.quaternion.setFromAxisAngle(X, 0.02 + sp * 0.3 + Math.sin(t * 6 - 1) * 0.06 * (0.3 + sp)); }
+    if (B.hairA) { B.hairA.quaternion.setFromAxisAngle(X, 0.01 + sp * 0.25 + Math.sin(t * 5) * 0.03); B.hairB.quaternion.setFromAxisAngle(X, 0.01 + sp * 0.2 + Math.sin(t * 5 - 1) * 0.04); }
     if (B.wingL) { const f = Math.sin(t * (L.flap || 3)) * 0.5; eTmp.set(0, -0.3 - f * 0.4, f, 'YXZ'); B.wingL.quaternion.setFromEuler(eTmp); eTmp.set(0, 0.3 + f * 0.4, -f, 'YXZ'); B.wingR.quaternion.setFromEuler(eTmp); }
     if (B.tailA) { B.tailA.quaternion.setFromAxisAngle(Z, Math.sin(t * 2.2) * 0.12 + 0.0); qTmp.setFromAxisAngle(X, -0.2 - sp * 0.6); B.tailA.quaternion.multiply(qTmp); B.tailB.quaternion.setFromAxisAngle(Z, Math.sin(t * 2.2 - 1) * 0.2); }
   }
