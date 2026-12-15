@@ -564,8 +564,10 @@ def limb_wraps(acc, body, surf, a, b, t0, t1, color='#56524D', thick=0.0035, tur
 
 # ---------------------------------------------------------------- armour and jewellery (sheet 02)
 
-def kavacha(acc, body, surf, metal='#7E5A2E', trim='#D1A447', bands=3):
-    """Bronze cuirass: sculpted chest plate over three overlapping belly bands, gold trim on every edge."""
+def kavacha(acc, body, surf, metal='#7E5A2E', trim='#D1A447', bands=3, plate_slot='metal', trim_k=None):
+    """Bronze cuirass: sculpted chest plate over three overlapping belly bands, gold trim on every edge
+    (plate_slot 'gold' for a gold cuirass; trim_k scales the trim's colour against the slot's)."""
+    tc = WHITE if trim_k is None else np.clip(np.asarray(trim_k, float), 0, 1)
     h = body.heads
     V = body.v
     q = surf.quads
@@ -604,7 +606,7 @@ def kavacha(acc, body, surf, metal='#7E5A2E', trim='#D1A447', bands=3):
         frac = k - np.floor(k)
         c = c * np.where(lower, 0.8 + 0.2 * (1 - frac), 1.0)[:, None]
         return c
-    out, F, P, N = layer(acc, surf, sel, 2, thick_fn, col, 'metal', smooth_edges=10)
+    out, F, P, N = layer(acc, surf, sel, 2, thick_fn, col, plate_slot, smooth_edges=10)
     # gold trim: along the plate edges (neckline, armholes, bottom) and between the bands
     loops = Wd.boundary_loops(F)
     tw = []
@@ -613,14 +615,14 @@ def kavacha(acc, body, surf, metal='#7E5A2E', trim='#D1A447', bands=3):
             continue
         pts = out[loop]
         nrm = np.array([surf.nearest(p)[1] for p in pts])
-        band(acc, surf, pts + nrm * 0.001, nrm, 0.014, 0.004, 'gold', WHITE, closed=True, up=None)
+        band(acc, surf, pts + nrm * 0.001, nrm, 0.014, 0.004, 'gold', tc, closed=True, up=None)
     for k in range(bands + 1):
         yy = chest_bot - band_h * k
         if k == bands:
             continue
         c0 = np.array([0, yy, h['spine'][2]])
         pts, nrm = ring(surf, c0, [0, 1, 0], 0.0105 + 0.001 * k, n=40, reach=0.45)
-        band(acc, surf, pts, nrm, 0.009 if k else 0.012, 0.003, 'gold', WHITE, up=[0, 1, 0])
+        band(acc, surf, pts, nrm, 0.009 if k else 0.012, 0.003, 'gold', tc, up=[0, 1, 0])
     # lotus medallion on the sternum
     c, n = face_point_body(surf, np.array([0, h['chest'][1] + 0.1, 0.3]), np.array([0, 0, -1.0]))
     lotus(acc, surf, c + n * 0.011, n, 0.028)
@@ -647,16 +649,19 @@ def lotus(acc, surf, c, n, r, petals=8):
     acc.add(np.array(V2), [[0, 1 + k, 1 + (k + 1) % 12] for k in range(12)], 'accent', W, hexrgb('#b02018'))
 
 
-def collar(acc, body, surf, color=WHITE, drop=0.075, width=0.028, stone='#b02018'):
-    """Broad gold collar (hara) lying on the neckline, with a drop pendant."""
+def collar(acc, body, surf, color=WHITE, drop=0.075, width=0.028, stone='#b02018', gap=0.012, pendant=True, back=True):
+    """Broad gold collar (hara) lying on the neckline, with a drop pendant (pendant=False: a plain strand).
+    back=False: only the front of it, its ends lost under long hair at the sides of the neck."""
     h = body.heads
     base = h['neck'] + np.array([0, -0.045, 0.0])
     ctrl = []
+    span = 1.0 if back else 0.62
     for k in range(33):
-        a = 2 * math.pi * k / 32
+        a = 2 * math.pi * k / 32 if back else math.pi * span * (k / 16 - 1)
         ctrl.append(base + np.array([math.sin(a) * 0.08, -drop * max(0.0, math.cos(a)) ** 1.6, math.cos(a) * 0.075 - 0.005]))
-    pts, nrm = Wd.drape_path(surf, ctrl, 0.012, n=64)
-    pts = pts[:-1]; nrm = nrm[:-1]
+    pts, nrm = Wd.drape_path(surf, ctrl, gap, n=64)
+    if back:
+        pts = pts[:-1]; nrm = nrm[:-1]
     n = len(pts)
     V, F = [], []
     for i in range(n):
@@ -666,11 +671,13 @@ def collar(acc, body, surf, color=WHITE, drop=0.075, width=0.028, stone='#b02018
         if b[1] < 0:
             b = -b
         V += [pts[i] + b * width * 0.5, pts[i] + nn * 0.004, pts[i] - b * width * 0.5]
-    for i in range(n):
+    for i in range(n if back else n - 1):
         a, c = i * 3, ((i + 1) % n) * 3
         F += [[a, a + 1, c + 1, c], [a + 1, a + 2, c + 2, c + 1]]
     V = np.array(V)
     acc.add(V, F, 'gold', np.array([surf.weights_at(v) for v in V]), WHITE)
+    if not pendant:
+        return
     j = np.argmin(pts[:, 1])
     p = pts[j] + unit(nrm[j]) * 0.004
     nn = unit(nrm[j])
@@ -703,7 +710,8 @@ def keyura(acc, body, surf, t=0.33, width=0.026, gap=0.004):
         acc.add(np.array(V), orient(V, F, p - nn * 0.03), 'gold', surf.weights_at(p), WHITE)
 
 
-def bangles(acc, body, surf, count=2, color=None):
+def bangles(acc, body, surf, count=2, color=None, alt=None):
+    """Bangles on both wrists; alt: every other one in that colour (red glass between the gold)."""
     for S in 'LR':
         a, b = body.heads['fore' + S], body.heads['hand' + S]
         ax = unit(b - a)
@@ -711,7 +719,11 @@ def bangles(acc, body, surf, count=2, color=None):
             c = b - ax * (0.025 + 0.012 * k)
             pts, nrm = ring(surf, c, ax, 0.006 + 0.002 * k, n=20, reach=0.1)
             V, F = tube_mesh(np.concatenate([pts, pts[:1]]), 0.0028, segs=5, cap_end=False)
-            acc.add(V, F, 'gold', onehot('fore' + S) * 0.5 + onehot('hand' + S) * 0.5, WHITE if color is None else hexrgb(color))
+            w = onehot('fore' + S) * 0.5 + onehot('hand' + S) * 0.5
+            if alt and k % 2 == 0:
+                acc.add(V, F, 'accent', w, hexrgb(alt))
+            else:
+                acc.add(V, F, 'gold', w, WHITE if color is None else hexrgb(color))
 
 
 def ear_lobe(body, S):
@@ -734,7 +746,7 @@ def kundala(acc, body, surf, d=0.05, r=0.0035):
         acc.add(V, F, 'gold', onehot('head'), WHITE)
 
 
-def silk_sash(acc, body, surf, color='#A8241C', side=1, dy=-0.005, wraps=2, ends_to=0.56, gap=0.016):
+def silk_sash(acc, body, surf, color='#A8241C', side=1, dy=-0.005, wraps=2, ends_to=0.56, gap=0.016, knot=None, end_w=0.02):
     """Crimson silk wrapped twice round the waist over the armour hem, knotted at one hip, ends to the knee."""
     lv = O.levels(body)
     y = lv['waist'] + dy
@@ -743,7 +755,11 @@ def silk_sash(acc, body, surf, color='#A8241C', side=1, dy=-0.005, wraps=2, ends
         pts, nrm = ring(surf, np.array([0, y + 0.012 - k * 0.026, body.heads['hips'][2]]), [0, 1, 0], gap + 0.003 * k, n=40, reach=0.45)
         band(acc, surf, pts, nrm, 0.034, 0.006, 'accent', base * (0.92 + 0.08 * k), up=[0, 1, 0])
     pts, nrm = ring(surf, np.array([0, y, body.heads['hips'][2]]), [0, 1, 0], gap + 0.008, n=40, reach=0.45)
-    j = np.argmax(pts[:, 0] * side - np.abs(pts[:, 2] - body.heads['hips'][2] - 0.04) * 0.5)
+    if knot is None:
+        j = np.argmax(pts[:, 0] * side - np.abs(pts[:, 2] - body.heads['hips'][2] - 0.04) * 0.5)
+    else:   # knot degrees round from the hip towards the front
+        ka = math.radians(knot)
+        j = np.argmax(pts[:, 0] * side * math.cos(ka) + (pts[:, 2] - body.heads['hips'][2]) * math.sin(ka))
     kc = pts[j] + unit(nrm[j]) * 0.01
     V, F = tube_mesh(np.array([kc + [0, 0.014, 0], kc, kc - [0, 0.016, 0]]), np.array([0.016, 0.022, 0.016]), segs=8, flat=0.7,
                      normal_hint=unit(nrm[j]))
@@ -755,7 +771,7 @@ def silk_sash(acc, body, surf, color='#A8241C', side=1, dy=-0.005, wraps=2, ends
             q = kc + np.array([0, -(kc[1] - ends_to - e * 0.03) * t, 0]) + unit(nrm[j]) * 0.004 + np.array([0, 0, off * (1 + t)])
             q, nn = surf.project(q, 0.02 + 0.045 * t)
             ep.append(q)
-        V, F = tube_mesh(np.array(ep), np.linspace(0.02, 0.024, 9), segs=8, flat=0.12, normal_hint=unit(nrm[j]))
+        V, F = tube_mesh(np.array(ep), np.linspace(end_w, end_w * 1.2, 9), segs=8, flat=0.12, normal_hint=unit(nrm[j]))
         W = np.array([surf.weights_at(v) for v in V])
         acc.add(V, F, 'accent', W, base * (0.85 + 0.1 * e))
 

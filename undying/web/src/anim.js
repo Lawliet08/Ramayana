@@ -72,6 +72,9 @@ P.talk3 = mix(relaxed, { spine: [1, 2, 0], head: [4, 0, 0], armL: [-24, 0, -14],
 P.point = mix(relaxed, { spine: [-2, -12, 0], head: [0, -6, 0], armR: [-86, -10, 6], foreR: [-4, 0, 0], handR: [-6, 0, 0] });
 P.namaste = { spine: [16, 0, 0], neck: [6, 0, 0], head: [14, 0, 0], armL: [-12, 0, 18], foreL: [-118, 0, -14], handL: [0, -30, 0], armR: [-12, 0, -18], foreR: [-118, 0, 14], handR: [0, 30, 0] };
 P.offer = { spine: [10, 0, 0], head: [10, 0, 0], armL: [-46, 0, 12], foreL: [-50, 0, 0], handL: [-30, 0, 0], armR: [-46, 0, -12], foreR: [-50, 0, 0], handR: [-30, 0, 0] };
+// a diya carried on the open right palm (the hand turned palm up), and held out
+P.lamp = mix(P.stand, { armR: [-20, 0, 2], foreR: [-80, 0, 0], handR: [0, -90, 0] });
+P.lampOut = mix(P.lamp, { spine: [8, 0, 0], head: [8, 0, 0], armR: [-48, 0, 0], foreR: [-38, 0, 0] });
 P.hold = { spine: [10, 0, 0], neck: [6, 0, 0], head: [22, 0, 0], armL: [-18, 0, 20], foreL: [-96, 0, -10], armR: [-18, 0, -20], foreR: [-96, 0, 10] };
 P.raise = { spine: [-12, 0, 0], chest: [-8, 0, 0], neck: [-14, 0, 0], head: [-24, 0, 0], armL: [-168, 0, -8], foreL: [-20, 0, 0], armR: [-168, 0, 8], foreR: [-20, 0, 0] };
 P.reach = mix(relaxed, { spine: [14, 0, 0], head: [6, 0, 0], armR: [-72, 0, 6], foreR: [-14, 0, 0], handR: [-14, 0, 0], thighL: [-20, 0, 0], shinL: [20, 0, 0], hip: [0, -0.03, 0] });
@@ -134,6 +137,8 @@ const C = {
   point: { dur: 1.2, keys: [[0, P.stand], [0.4, P.point, 'out'], [1.2, P.point]] },
   namaste: { dur: 1.2, keys: [[0, P.stand], [0.6, P.namaste, 'out'], [1.2, P.namaste]] },
   offer: { dur: 1.2, keys: [[0, P.stand], [0.6, P.offer, 'out'], [1.2, P.offer]] },
+  lampStand: { dur: 4.4, loop: true, keys: [[0, P.lamp], [2.2, mix(P.lamp, { spine: [3, 0, 0], chest: [-2, 0, 0], armL: [5, 0, -6] })], [4.4, P.lamp]] },
+  lampOffer: { dur: 1.2, keys: [[0, P.lamp], [0.6, P.lampOut, 'out'], [1.2, P.lampOut]] },
   hold: { dur: 3, loop: true, keys: [[0, P.hold], [1.5, mix(P.hold, { head: [26, 0, 0], spine: [12, 0, 0] })], [3, P.hold]] },
   raise: { dur: 1.6, keys: [[0, P.hold], [0.9, P.raise, 'out'], [1.6, P.raise]] },
   reach: { dur: 1.4, keys: [[0, P.stand], [0.8, P.reach, 'out'], [1.4, P.reach]] },
@@ -212,7 +217,7 @@ export class Animator {
     this.mixer = new THREE.AnimationMixer(model.mesh);
     this.actions = {};
     this.cur = null; this.curName = '';
-    this.layers = { hunch: 0, lookYaw: 0, lookPitch: 0, lean: 0, speed: 0, t: Math.random() * 10 };
+    this.layers = { hunch: 0, lookYaw: 0, lookPitch: 0, lean: 0, speed: 0, t: Math.random() * 10, armSpread: model.info?.armSpread || 0 };
   }
   get(name) {
     if (this.actions[name]) return this.actions[name];
@@ -249,9 +254,14 @@ export class Animator {
     L.t += dt;
     if (L.hunch && B.spine) { qTmp.setFromAxisAngle(X, L.hunch * 0.5); B.spine.quaternion.multiply(qTmp); qTmp.setFromAxisAngle(X, L.hunch * 0.35); B.chest.quaternion.multiply(qTmp); qTmp.setFromAxisAngle(X, -L.hunch * 0.6); B.neck.quaternion.multiply(qTmp); }
     if ((L.lookYaw || L.lookPitch) && B.head) { eTmp.set(L.lookPitch * 0.6, L.lookYaw * 0.6, 0, 'YXZ'); qTmp.setFromEuler(eTmp); B.head.quaternion.premultiply(qTmp); eTmp.set(L.lookPitch * 0.4, L.lookYaw * 0.4, 0, 'YXZ'); qTmp.setFromEuler(eTmp); B.neck.quaternion.premultiply(qTmp); }
-    if (B.arm2L) { // second pair of arms echoes the first, a beat later and splayed out
-      B.arm2L.quaternion.copy(B.armL.quaternion); qTmp.setFromAxisAngle(Z, 0.5); B.arm2L.quaternion.premultiply(qTmp);
-      B.arm2R.quaternion.copy(B.armR.quaternion); qTmp.setFromAxisAngle(Z, -0.5); B.arm2R.quaternion.premultiply(qTmp);
+    if (L.armSpread && B.armL && this.cur) { // a broad-chested boss holds his arms out from the body (sheet 28: 25 degrees); only over a clip, which rewrites the arms each frame
+      qTmp.setFromAxisAngle(Z, L.armSpread); B.armL.quaternion.premultiply(qTmp);
+      qTmp.setFromAxisAngle(Z, -L.armSpread); B.armR.quaternion.premultiply(qTmp);
+    }
+    if (B.arm2L) { // second pair of arms echoes the first, splayed out (or, on Kali, hanging a little closer in)
+      const sp2 = this.model.info?.arm2Splay ?? 0.5;
+      B.arm2L.quaternion.copy(B.armL.quaternion); qTmp.setFromAxisAngle(Z, sp2); B.arm2L.quaternion.premultiply(qTmp);
+      B.arm2R.quaternion.copy(B.armR.quaternion); qTmp.setFromAxisAngle(Z, -sp2); B.arm2R.quaternion.premultiply(qTmp);
       B.fore2L.quaternion.copy(B.foreL.quaternion); B.fore2R.quaternion.copy(B.foreR.quaternion);
     }
     const sp = L.speed, t = L.t;

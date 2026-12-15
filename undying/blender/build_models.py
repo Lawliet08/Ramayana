@@ -241,6 +241,10 @@ def build_mh(name, spec):
     for k in ('scale', 'hunch'):
         if spec.get(k):
             out[k] = spec[k]
+    if spec.get('arm2_splay') is not None:   # how far the second pair of arms hangs out from the first (radians)
+        out['arm2Splay'] = spec['arm2_splay']
+    if spec.get('arm_spread'):               # the arms held out from the body in every clip (radians)
+        out['armSpread'] = spec['arm_spread']
     return out
 
 

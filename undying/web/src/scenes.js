@@ -162,24 +162,24 @@ export const SCENES = {
   /* ================= CHAPTER 4: ASIRGARH ================= */
   c3_intro: {
     title: 'Chapter Four · Asirgarh Fort, 1601', set: { era: 3 },
-    cast: { ash: { m: 'ash', at: [0.5, -12.2], face: 180, clip: 'offer' }, ira: { m: 'ira1601', at: [-2.6, -9], face: 'ash', clip: 'stand' } },
+    cast: { ash: { m: 'ash', at: [0.5, -12.2], face: 180, clip: 'offer' }, ira: { m: 'ira1601', at: [-2.6, -9], face: 'ash', clip: 'lampStand' } },
     beats: [
       { cam: { pos: [8, 6, 4], look: [0, 1.5, -10], to: [6, 4.5, 1], dur: 10 }, text: 'Asirgarh fort, 1601. The emperor Akbar\'s army has besieged the fort for months. The wells run low, and the cannons never sleep.' },
       { cam: 'back:ash', text: 'Every dawn, before the priest arrives, a fresh flower already lies on the linga in the shrine of Gupteshwar.' },
       { cam: 'med:ira', who: 'Ira', text: '"So it is you. The priest says it is a ghost. I told him ghosts do not pick jasmine."' },
       { cam: 'close:ash', who: 'Ashwatthama', do: { ash: { clip: 'stand', face: 'ira' } }, text: '"Go home, girl. The fort will fall within the month."' },
-      { cam: 'two:ira:ash', who: 'Ira', do: { ira: { to: [-0.6, -11.2], then: 'stand', speed: 1 } }, text: '"Then I will keep the lamp lit until it does. You are bleeding. Sit. I have oil for that."' },
+      { cam: 'two:ira:ash', who: 'Ira', do: { ira: { to: [-0.6, -11.2], then: 'lampStand', speed: 1 } }, text: '"Then I will keep the lamp lit until it does. You are bleeding. Sit. I have oil for that."' },
       { cam: 'two:ash:ira', do: { ash: 'sitHeels', ira: { clip: 'reach', face: 'ash' } }, text: 'For the first time in sixteen hundred years, someone tended the wound.' },
       { cam: 'close:ira', who: 'Ira', text: '"They say the old well is haunted. A brahmin who cursed his own student, and became a demon for it."' },
     ],
   },
   c3_outro: {
     title: 'Chapter Four · Asirgarh Fort, 1601', set: { era: 3, tint: DAWN },
-    cast: { ash: { m: 'ash', at: [0.6, -10.6], face: -150, clip: 'tiredIdle' }, ira: { m: 'ira1601', at: [-0.8, -11.6], face: 'ash', clip: 'stand' } },
+    cast: { ash: { m: 'ash', at: [0.6, -10.6], face: -150, clip: 'tiredIdle' }, ira: { m: 'ira1601', at: [-0.8, -11.6], face: 'ash', clip: 'lampStand' } },
     beats: [
       { cam: 'close:ira', who: 'Ira', text: '"Whatever you did, it was a long time ago."' },
       { cam: 'close:ash', who: 'Ashwatthama', text: '"Not long enough."' },
-      { cam: 'two:ira:ash', who: 'Ira', do: { ira: 'offer' }, text: '"Come back when the siege is over. The lamp will be lit. I promise."' },
+      { cam: 'two:ira:ash', who: 'Ira', do: { ira: 'lampOffer' }, text: '"Come back when the siege is over. The lamp will be lit. I promise."' },
       { cam: { pos: [7, 5, 2], look: [0, 2, -12], to: [9, 7, 5], dur: 10 }, text: 'Asirgarh fell to Akbar in January 1601, not to cannon but to hunger. He did not go back. He never went back to anyone.' },
     ],
   },
