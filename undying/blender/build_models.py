@@ -180,13 +180,40 @@ def build_humanoid(name, spec):
     return dict(kind='humanoid', bones=bones, mesh=data, props=props, pts=pts, height=round(height, 4), colors=spec.get('colors', {}), glow=spec.get('glowI', 1.6), floats=not sp['legs'])
 
 
+def detail_group(ob, contrast=0.12):
+    """A vertex group of the vertices on a sharp colour change (both ends of any edge whose colours differ
+    by more than `contrast`), for the decimator to protect. None if there are none."""
+    me = ob.data
+    ca = me.color_attributes.get('col')
+    if ca is None:
+        return None
+    C = np.zeros(len(me.vertices) * 4, np.float32)
+    ca.data.foreach_get('color', C)
+    C = C.reshape(-1, 4)[:, :3]
+    E = np.zeros(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get('vertices', E)
+    E = E.reshape(-1, 2)
+    hard = np.abs(C[E[:, 0]] - C[E[:, 1]]).max(1) > contrast
+    idx = np.unique(E[hard].ravel())
+    if not len(idx):
+        return None
+    g = ob.vertex_groups.new(name='_detail')
+    g.add(idx.tolist(), 1.0, 'REPLACE')
+    return g.name
+
+
 def build_mh(name, spec):
     body, ob = mhchar.build(name, spec)
     dec = spec.get('decimate')
     if dec:
         md = ob.modifiers.new('dec', 'DECIMATE'); md.ratio = dec
+        keep = detail_group(ob)
+        if keep:   # leave colour borders (hems, tilaks, lacing) alone: collapsing them would blur the edge
+            md.vertex_group = keep; md.invert_vertex_group = True; md.vertex_group_factor = 400.0
         select_only(ob)
         bpy.ops.object.modifier_apply(modifier='dec')
+        if keep:
+            ob.vertex_groups.remove(ob.vertex_groups[keep])
     used = set(n for n, p, j in mhchar.mh.GAME)
     for g in ob.vertex_groups:
         if g.name not in used:
@@ -222,12 +249,31 @@ def mh_prop(body, kind, bone):
     leave the fist past the thumb (pinky knuckle -> index knuckle), Y up; 'palm' props stand on the open palm.
     Props for the second pair of hands follow that copy of the arm."""
     import items, items2
+    sword = kind.startswith('sword')
+    parts, mount = (items.sword_parts(kind), 'fist') if sword else items2.prop_parts(kind)
+    if bone == 'hips':   # worn, not held: hung from the belt at the left hip, hilt forward and up, tip back
+        lv = __import__('outfits').levels(body)
+        yb = lv['waist'] + 0.02 * body.height / 1.8
+        # from inside the body outwards, so a hanging arm is never taken for the hip
+        hit = body.surf.ray(np.array([0.0, yb, body.heads['hips'][2] + 0.02]), np.array([1.0, 0, 0]), 0.5)
+        side_x = hit[0][0] if hit else 0.16
+        z = mhchar.unit(np.array([0.05, -0.8, -0.6]))
+        y = mhchar.unit(np.array([0, 0, 1.0]) - z * z[2])
+        mouth = np.array([side_x + 0.035, yb - 0.02, body.heads['hips'][2] + 0.035])
+        org = mouth - z * 0.11
+        x = np.cross(y, z)
+        R = np.stack([x, y, z], 1)
+        org = org - body.heads[bone]
+        acc = mhchar.Acc(len(mhchar.NAMES))
+        w = np.zeros(len(mhchar.NAMES)); w[mhchar.NAMES.index(bone)] = 1
+        for V, F, slot, col in parts:
+            acc.add(org + np.asarray(V) @ R.T, F, slot, w, col)
+        ob = acc.to_object('prop_' + kind)
+        return dict(name=kind, bone=bone, mesh=mesh_data(ob, [bone], ao=False, rigid_bone=bone))
     S = bone[-1]
     s = 1 if S == 'L' else -1
     J = body.J
     i1, p1, wr = J['finger2-1.%s____head' % S], J['finger5-1.%s____head' % S], J['wrist.%s____head' % S]
-    sword = kind.startswith('sword')
-    parts, mount = (items.sword_parts(kind), 'fist') if sword else items2.prop_parts(kind)
     if mount == 'palm':
         fdir = mhchar.unit((i1 + p1) / 2 - wr)
         z = mhchar.unit(np.cross(mhchar.unit(p1 - i1), fdir)) * s

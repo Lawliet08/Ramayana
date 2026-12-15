@@ -33,6 +33,7 @@ function addActor(id, spec) {
     walk: null, bob: spec.bob || 0, ph: rand(0, 6) };
   scene.add(a.root); cs.objs.push(a.root);
   if (spec.hide) a.root.visible = false;
+  if (spec.props === false) for (const k in a.props) a.props[k].visible = false;   // e.g. a bow laid aside
   a.an.play(spec.clip || 'idle', { fade: 0 });
   cs.actors[id] = st;
   return st;
@@ -47,6 +48,7 @@ function act(id, o) {
   const a = st.a;
   if (o.hide) a.root.visible = false;
   if (o.show) a.root.visible = true;
+  if (o.props !== undefined) for (const k in a.props) a.props[k].visible = !!o.props;
   if (o.at) { st.x = o.at[0]; st.z = o.at[1]; }
   if (o.y !== undefined) st.y = o.y;
   if (o.face !== undefined) { if (typeof o.face === 'string') st.faceTo = o.face; else { st.face = o.face * D; st.faceTo = null; } }

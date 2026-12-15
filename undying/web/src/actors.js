@@ -9,7 +9,7 @@ export function makeActor(name, o = {}) {
   const m = makeModel(name, o);
   const an = new Animator(m);
   if (o.hunch) an.layers.hunch = o.hunch;
-  const a = { name, m, an, root: m.root, mats: m.mats, bones: m.bones, pts: m.pts, height: m.height, flash: 0, flashColor: null, isActor: true };
+  const a = { name, m, an, root: m.root, mats: m.mats, bones: m.bones, pts: m.pts, props: m.props, height: m.height, flash: 0, flashColor: null, isActor: true };
   an.update(0);
   return a;
 }

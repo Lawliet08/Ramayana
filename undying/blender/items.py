@@ -237,37 +237,113 @@ def jata(acc, body, surf, color='#2B2522', gray=0.35, knot=0.11, thick=0.025, le
             lock(theta, phi, front_len * (0.9 + 0.2 * rng.random()), thick * (0.44 + 0.08 * rng.random()), 0.3, k, fwd=fwd, sway=0); k += 1
 
 
-def topknot(acc, body, surf, color='#1E1A18', height=0.09, radius=0.036, band_color='#D1A447', band_h=0.04, cap=None, thread=None, skin=None):
-    """All hair combed up into a knot on the crown (gold band for the prince, a cotton thread for the boy)."""
+def topknot(acc, body, surf, color='#1E1A18', height=0.09, radius=0.036, band_color='#D1A447', band_h=0.04, cap=None, thread=None, skin=None,
+            coil=0, cords=None, taper=0.0, sink=0.0):
+    """All hair combed up into a knot on the crown (gold band for the prince, a cotton thread for the boy).
+    coil > 0: the knot is hair wound round itself (that many turns show as bands); cords: [(t, width)] thin
+    cords (in `thread`'s colour) tied round the knot at fractions t of its height."""
     style = dict(volume=0.006, grooves=40, groove_depth=0.22, back_volume=0.003)
     if cap:
         style.update(cap)
     Wd.hair_cap(acc, body, surf, style, style.get('color', color), edge=skin)
     hw = onehot('head')
     top = crown_point(body, surf)
-    base = top - body.hy * 0.012 - body.hz * 0.005
+    base = top - body.hy * (0.012 + sink) - body.hz * 0.005
     prof = [(0.0, 0.92), (0.15, 1.0), (0.45, 1.02), (0.7, 0.96), (0.86, 0.8), (0.95, 0.55), (1.0, 0.18)]
+    if coil:   # enough rings to show the turns
+        ts = np.linspace(0, 1, 25) ** 0.85
+        prof = [(t, float(np.interp(t, [p[0] for p in prof], [p[1] for p in prof]))) for t in ts]
+    prof = [(t, r * (1 - taper * t)) for t, r in prof]
     pts = np.array([base + body.hy * (band_h * 0.6 + height * t) for t, _ in prof])
     rr = np.array([radius * r for _, r in prof])
     V, F = tube_mesh(pts, rr, segs=14, flat=0.92)
     cc = hexrgb(color)
-    C = np.array([cc * (0.82 + 0.18 * math.sin((vi % 14) / 14 * 2 * math.pi * 5)) for vi in range(len(V))])
+    if coil:
+        C = []
+        for vi in range(len(V)):
+            ring_i = min(vi // 14, len(prof) - 1)
+            a = (vi % 14) / 14
+            w = math.sin(2 * math.pi * (coil * prof[ring_i][0] + a * 0.5))
+            C.append(cc * (0.84 + 0.16 * w + 0.05 * math.sin(a * 2 * math.pi * 9)))
+        C = np.array(C)
+    else:
+        C = np.array([cc * (0.82 + 0.18 * math.sin((vi % 14) / 14 * 2 * math.pi * 5)) for vi in range(len(V))])
     acc.add(V, F, 'hair', hw, np.clip(C, 0, 1))
+    for t, w in (cords or []):
+        r = float(np.interp(t, [p[0] for p in prof], rr)) * 1.06
+        y0 = band_h * 0.6 + height * t
+        bp = np.array([base + body.hy * (y0 + d) for d in (-w / 2, 0.0, w / 2)])
+        V, F = tube_mesh(bp, np.array([0.985, 1.03, 0.985]) * r, segs=14, flat=0.92, cap_end=False)
+        acc.add(V, F, 'white', hw, hexrgb(thread or '#B8782A'))
     if band_color:
         bp = np.array([base + body.hy * (band_h * k) for k in (0.0, 0.5, 1.0)])
         V, F = tube_mesh(bp, np.array([1.06, 1.1, 1.06]) * radius, segs=14, flat=0.92, cap_end=False)
         acc.add(V, F, 'gold', hw, WHITE)
-    if thread:
+    if thread and not cords:
         bp = np.array([base + body.hy * (band_h * 0.6 + height * k) for k in (0.12, 0.3)])
         V, F = tube_mesh(bp, np.array([1.08, 1.08]) * radius, segs=12, flat=0.92, cap_end=False)
         acc.add(V, F, 'white', hw, hexrgb(thread))
 
 
+def tripundra(acc, body, surf, ash='#ECE7DC', dot='#B3201B', half=0.036, y0=0.034, step=0.0095, h=0.0044, lift=0.0009, dot_r=0.0036):
+    """Three level lines of sacred ash across the forehead and a red kumkum dot on the middle one: thin strips
+    laid on the skin, crisper than paint in the skin's vertex colours."""
+    hw = onehot('head')
+
+    def on_skin(x, y, up=0.0):
+        q = body.eyes + body.hx * x + body.hy * y + body.hz * 0.15
+        hit = surf.ray(q, -body.hz, 0.3)
+        if hit is None:
+            return None
+        loc, nn = hit[0], surf.nearest(hit[0])[1]
+        return loc + nn * (lift + up)
+    for k in range(3):
+        yy = y0 + k * step
+        hw_ = half * (1 - 0.06 * k)
+        n = 16
+        V = []
+        for i in range(n):
+            x = -hw_ + 2 * hw_ * i / (n - 1)
+            th = h * (1 - 0.6 * (abs(x) / hw_) ** 8)       # rounded ends
+            V += [on_skin(x, yy - th / 2), on_skin(x, yy + th / 2)]
+        if any(v is None for v in V):
+            continue
+        F = [[2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1] for i in range(n - 1)]
+        C = np.array([hexrgb(ash) * (0.93 + 0.07 * math.sin(i * 1.7 + k)) for i in range(len(V))])
+        acc.add(np.array(V), F, 'white', hw, C)
+    c = on_skin(0.0, y0 + step, 0.0005)
+    if c is not None:   # the dot: a disc on top of the middle line
+        nn = surf.nearest(c)[1]
+        u = unit(np.cross(nn, body.hy)); v = np.cross(u, nn)
+        V = [c + nn * 0.0004] + [c + (u * math.cos(a) + v * math.sin(a)) * dot_r for a in np.linspace(0, 2 * math.pi, 13)[:-1]]
+        F = [[0, 1 + j, 1 + (j + 1) % 12] for j in range(12)]
+        if np.dot(np.cross(V[1] - V[0], V[2] - V[0]), nn) < 0:
+            F = [f[::-1] for f in F]
+        acc.add(np.array(V), F, 'white', hw, hexrgb(dot))
+
+
+def bindi(acc, body, surf, color='#B3201B', y=0.019, r=0.0042, lift=0.0009):
+    """A round kumkum dot between the brows: a disc laid on the skin, crisper than paint."""
+    hit = surf.ray(body.eyes + body.hy * y + body.hz * 0.15, -body.hz, 0.3)
+    if hit is None:
+        return
+    nn = surf.nearest(hit[0])[1]
+    c = hit[0] + nn * lift
+    u = unit(np.cross(nn, body.hy)); v = np.cross(u, nn)
+    V = [c + nn * 0.0004] + [c + (u * math.cos(a) + v * math.sin(a)) * r for a in np.linspace(0, 2 * math.pi, 15)[:-1]]
+    F = [[0, 1 + j, 1 + (j + 1) % 14] for j in range(14)]
+    if np.dot(np.cross(V[1] - V[0], V[2] - V[0]), nn) < 0:
+        F = [f[::-1] for f in F]
+    acc.add(np.array(V), F, 'white', onehot('head'), hexrgb(color))
+
+
 # ---------------------------------------------------------------- the mantle (sheet 01, item 4)
 
-def mantle(acc, body, surf, color='#3A3836', side=1, gap=0.012, front_y=0.97, back_y=0.53, sleeve_y=1.2, rag=0.05, cols=44, rows=16):
+def mantle(acc, body, surf, color='#3A3836', side=1, gap=0.012, front_y=0.97, back_y=0.53, sleeve_y=1.2, rag=0.05, cols=44, rows=16,
+           border=None, border_w=0.03, drape=True, drop=0.17, back_line=None, torso=False):
     """One long cloth laid over one shoulder: the short end down the chest, the long end
-    across the back to under the other arm, falling to the knees, ragged hem."""
+    across the back to under the other arm, falling to the knees, ragged hem (or a clean one with a
+    woven border along it)."""
     h = body.heads
     neck = h['neck']; chest = h['chest']; arm_o = h['arm' + ('L' if side > 0 else 'R')]; arm_x = h['arm' + ('R' if side > 0 else 'L')]
     s = side
@@ -276,37 +352,66 @@ def mantle(acc, body, surf, color='#3A3836', side=1, gap=0.012, front_y=0.97, ba
             neck + np.array([0.12 * s, -0.035, -0.01]), arm_o + np.array([-0.02 * s, 0.035, -0.04]),
             chest + np.array([0.06 * s, 0.07, -0.13]), chest + np.array([-0.05 * s, -0.01, -0.13]),
             arm_x + np.array([0.035 * s, -0.12, -0.07]), arm_x + np.array([0.05 * s, -0.16, 0.0])]
+    if back_line == 'neck':   # the long end leaves from the base of the neck, covering the whole shoulder blade
+        ctrl[5] = neck + np.array([0.035 * s, -0.035, -0.085])
+        ctrl[6] = chest + np.array([-0.06 * s, 0.0, -0.13])
+        if torso:   # out over the point of the shoulder first, so the cloth also covers the flank under the arm
+            ctrl = ctrl[:3] + [neck + np.array([0.13 * s, -0.03, 0.02]), arm_o + np.array([0.0, 0.045, -0.01]),
+                               arm_o + np.array([-0.035 * s, 0.035, -0.065])] + ctrl[5:]
     top, tn = Wd.drape_path(surf, ctrl, gap, n=cols)
     cum = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(top, axis=0), axis=1))])
     sv = cum / cum[-1]
     rng = np.random.default_rng(11)
     grid = np.zeros((rows, cols, 3))
     hem_y = np.zeros(cols)
+    kinds = []
     for i in range(cols):
         p = top[i]
         # where this column hangs: front panel, over the arm (sleeve) or down the back
         front = p[2] > chest[2] + 0.02 and sv[i] < 0.2
-        over_arm = abs(p[0]) > abs(arm_o[0]) - 0.03 and p[0] * s > 0 and not front
+        over_arm = abs(p[0]) > abs(arm_o[0]) - (0.06 if torso else 0.03) and p[0] * s > 0 and not front
+        kinds.append((front, over_arm))
         hy_ = front_y if front else (sleeve_y if over_arm else back_y)
         tooth = rag * (0.5 + 0.5 * math.sin(i * 2.9) * math.cos(i * 1.3)) + rag * 0.4 * rng.random()
-        hy_ = hy_ + tooth
-        hem_y[i] = hy_
+        hem_y[i] = hy_ + tooth
+    flank = [torso and k[1] for k in kinds]
+    # torso: what lies over the arm falls on down the flank, under the arm
+    if any(flank):
+        i0 = flank.index(True); i1 = len(flank) - 1 - flank[::-1].index(True)
+        for i in range(i0, i1 + 1):
+            f = (i - i0 + 1) / (i1 - i0 + 2)
+            hem_y[i] = front_y + (back_y - front_y) * f
+    if not rag:   # a clean hem runs on from one height to the next instead of stepping
+        for _ in range(3):
+            hem_y[1:-1] = (hem_y[:-2] + 2 * hem_y[1:-1] + hem_y[2:]) / 4
+    for i in range(cols):
+        p = top[i]
+        front, over_arm = kinds[i]
+        hy_ = hem_y[i]
         out = unit(tn[i] + (np.array([0, 0, 1.0]) if front else np.array([0, 0, -1.0]) if not over_arm else np.array([s, 0, 0])) * 0.4)
         pts = [p]
-        d = unit(np.array([0, -1.0, 0]) + out * 0.35)
+        d = unit(np.array([0, -1.0, 0]) + out * 0.35) if not flank[i] else np.array([0, -1.0, 0])
         q = p.copy()
+        if flank[i]:   # in through the shoulder (hidden under the sleeve) to the flank just below the armpit
+            a, _ = surf.project_trunk(np.array([p[0], arm_o[1] - 0.1, p[2]]), gap, hug=0.012)
+            pts += [p + (a - p) * t for t in np.linspace(0, 1, 7)[1:]]
+            q = a.copy()
         steps = 60
         L = max(p[1] - hy_, 0.05)
-        for k in range(steps):
+        for k in range(steps * (3 if flank[i] else 1)):
             q = q + d * (L * 1.25 / steps)
-            q, nn = surf.project(q, gap)
+            q, nn = surf.project_trunk(q, gap, hug=0.012) if flank[i] else surf.project(q, gap)
             d = unit(d * 0.6 + np.array([0, -1.0, 0]) * 0.4)
             pts.append(q.copy())
             if q[1] <= hy_:
                 break
         pts = np.array(pts)
         arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
-        ts = np.linspace(0, arc[-1], rows)
+        if border:   # the border's top edge gets a row of its own: a crisp line
+            bw = min(border_w, arc[-1] * 0.5)
+            ts = np.concatenate([np.linspace(0, max(arc[-1] - bw - 0.003, 0), rows - 2), [arc[-1] - bw, arc[-1]]])
+        else:
+            ts = np.linspace(0, arc[-1], rows)
         col = np.stack([np.interp(ts, arc, pts[:, k]) for k in range(3)], 1)
         grid[:, i] = col
     # folds: the free-hanging cloth ripples more the lower it hangs
@@ -314,30 +419,36 @@ def mantle(acc, body, surf, color='#3A3836', side=1, gap=0.012, front_y=0.97, ba
         for r in range(rows):
             t = r / (rows - 1)
             q = grid[r, i]
-            loc, nn, ti, d = surf.nearest(q)
+            loc, nn, ti, d = surf.nearest_trunk(q) if torso else surf.nearest(q)
             amp = 0.004 + 0.016 * t
             grid[r, i] = q + nn * amp * (0.5 + 0.5 * math.sin(sv[i] * 2 * math.pi * 9 + t * 1.5))
     V = grid.reshape(-1, 3)
     F = grid_faces(rows, cols)
     hip = h['hips'][1]
     W = []
+    if torso:   # the panels hang from the shoulder and chest, not the arm: a raised arm must not drag them or push skin through
+        from items2 import torso_weights
+        Wd.trunk_under(acc, body, V, F)
     for vi, p in enumerate(V):
         r, i = divmod(vi, cols)
-        w = surf.weights_at(p)
+        w = torso_weights(surf.trunk_weights_at(p)) if torso else surf.weights_at(p)
         if p[2] < h['hips'][2] - 0.02 and not (sv[i] < 0.2):
             k = smoothstep(hip + 0.15, hip - 0.25, p[1])
             t2 = smoothstep(hip, back_y, p[1])
             w = w * (1 - k) + (onehot('capeA') * (1 - t2) + onehot('capeB') * t2) * k
         W.append(w)
     base = hexrgb(color)
-    C = np.array([base * (1.0 + 0.16 * math.sin(sv[vi % cols] * 2 * math.pi * 9 + (vi // cols) / rows * 1.5)) for vi in range(len(V))])
+    bc = hexrgb(border) if border else base
+    C = np.array([(bc if border and vi // cols >= rows - 2 else base) * (1.0 + 0.16 * math.sin(sv[vi % cols] * 2 * math.pi * 9 + (vi // cols) / rows * 1.5))
+                  for vi in range(len(V))])
     acc.add(V, F, 'cloth', np.array(W), np.clip(C, 0, 1))
-    shoulder_drape(acc, body, surf, color, side, rag=rag)
+    if drape:
+        shoulder_drape(acc, body, surf, color, side, rag=rag, drop=drop, border=border, border_w=border_w * 0.8)
 
 
-def shoulder_drape(acc, body, surf, color, side=1, drop=0.17, rag=0.05):
+def shoulder_drape(acc, body, surf, color, side=1, drop=0.17, rag=0.05, border=None, border_w=0.025):
     """Where the mantle lies over the shoulder: the cloth covers the shoulder top and falls loose
-    over the upper arm like a short, ragged sleeve."""
+    over the upper arm like a short, ragged sleeve (or a clean, level one with a border)."""
     S = 'L' if side > 0 else 'R'
     h = body.heads
     sh = h['arm' + S]
@@ -348,6 +459,9 @@ def shoulder_drape(acc, body, surf, color, side=1, drop=0.17, rag=0.05):
     on_arm = x > abs(sh[0]) - 0.035
     ang = np.arctan2(z - sh[2], x - abs(sh[0]) + 0.02)
     hem = np.where(on_arm, sh[1] - drop + rag * 0.5 * np.sin(ang * 5 + 1.3), sh[1] - 0.07)
+    clean = not rag
+    if clean:   # select past the hem; layer() cuts it level
+        hem = np.where(on_arm, sh[1] - drop - 0.04, hem)
     m = (x > 0.075) & (y > hem) & (low < 0.2) & ((y < h['neck'][1] - 0.025) | (x > 0.1))
     q = surf.quads
     sel = m[q].all(1)
@@ -360,12 +474,19 @@ def shoulder_drape(acc, body, surf, color, side=1, drop=0.17, rag=0.05):
         flare = smoothstep(sh[1] + 0.02, sh[1] - drop, yy) * arm
         return 0.009 + 0.02 * flare + 0.006 * flare * np.sin(aa * 7)
 
+    yh = sh[1] - drop
+    bc = hexrgb(border) if border else base
+
     def col(P):
         yy = P[:, 1]
         aa = np.arctan2(P[:, 2] - sh[2], P[:, 0] * side - abs(sh[0]) + 0.02)
         k = 1.0 + 0.14 * np.sin(aa * 7)
-        return np.clip(np.tile(base, (len(P), 1)) * k[:, None], 0, 1)
-    layer(acc, surf, sel, 1, thick, col, 'cloth')
+        c = np.tile(base, (len(P), 1))
+        if border:
+            c = mix(c, bc, smoothstep(yh + border_w + 0.003, yh + border_w, yy) * (P[:, 0] * side > abs(sh[0]) - 0.035))
+        return np.clip(c * k[:, None], 0, 1)
+    layer(acc, surf, sel, 1, thick, col, 'cloth', slices=[yh + border_w, yh + border_w + 0.003] if (clean and border) else (),
+          cut_below=yh if clean else None, smooth_edges=6 if clean else 0)
 
 
 # ---------------------------------------------------------------- rope belt, wraps
@@ -730,6 +851,28 @@ def sword_parts(kind):
         parts.append((V, F, 'metal', np.ones(3)))
         V, F = lathe_z([(-0.15, 0.004), (-0.142, 0.02), (-0.125, 0.025), (-0.108, 0.018), (-0.1, 0.012)], segs=10)
         parts.append((V, F, 'gold', np.ones(3)))
+    elif kind.startswith('sword_kripa'):   # sheet 06: broad straight double edge, steel guard and pommel, leather grip; 1.00 m
+        if kind.endswith('sheathed'):    # in its leather scabbard, a steel throat and chape
+            V, F = lathe_z([(0.112, 0.006), (0.12, 0.041), (0.5, 0.036), (0.8, 0.026), (0.865, 0.012), (0.875, 0.003)], segs=8, flat=0.34)
+            C = np.array([hexrgb('#4A3324') * (0.85 + 0.15 * math.sin(i // 8 * 1.3)) for i in range(len(V))])
+            parts.append((V, F, 'cloth2', C))
+            for prof in ([(0.112, 0.043), (0.16, 0.043)], [(0.79, 0.03), (0.868, 0.015), (0.878, 0.004)]):
+                V, F = lathe_z(prof, segs=8, flat=0.38)
+                parts.append((V, F, 'metal', np.ones(3)))
+        else:
+            V, F = blade(0.74, 0.064, 0.05, 0.009, tip=0.12)
+            C = np.array([hexrgb('#8E9398') * (1.08 if abs(v[1]) < 0.006 else 1.0) for v in V])
+            parts.append((V + [0, 0, 0.112], F, 'white', C))
+        V, F = lathe_z([(-0.1, 0.0155), (-0.05, 0.017), (0.0, 0.0175), (0.05, 0.017), (0.1, 0.0155)], segs=8)
+        C = np.array([hexrgb('#4A3324') * (0.72 + 0.28 * ((i // 8) % 2)) for i in range(len(V))])
+        parts.append((V, F, 'cloth2', C))
+        V, F = box_mesh([0, 0, 0.106], [0.026, 0.155, 0.02])
+        parts.append((V, F, 'metal', np.ones(3)))
+        for sg in (1, -1):   # the guard's ends turn towards the blade
+            V, F = box_mesh([0, sg * 0.082, 0.118], [0.022, 0.016, 0.032])
+            parts.append((V, F, 'metal', np.ones(3)))
+        V, F = lathe_z([(-0.152, 0.005), (-0.146, 0.021), (-0.13, 0.025), (-0.112, 0.019), (-0.1, 0.012)], segs=10, flat=0.7)
+        parts.append((V, F, 'metal', np.ones(3)))
     return parts
 
 

@@ -79,7 +79,8 @@ P.grief = { spine: [30, 0, 0], chest: [12, 0, 0], neck: [14, 0, 0], head: [20, 0
 P.lookUp = mix(relaxed, { spine: [-8, 0, 0], chest: [-6, 0, 0], neck: [-18, 0, 0], head: [-26, 0, 0] });
 P.lookDown = mix(relaxed, { spine: [10, 0, 0], neck: [10, 0, 0], head: [22, 0, 0] });
 P.drink = mix(relaxed, { head: [-18, 0, 0], neck: [-6, 0, 0], armR: [-36, 0, -6], foreR: [-128, 0, 14], handR: [-30, 0, 0], armL: [-24, 0, 14], foreL: [-110, 0, -16] });
-P.drawBow = { spine: [0, -60, 0], chest: [0, -24, 0], head: [0, 70, 0], armL: [-90, 0, -8], foreL: [0, 0, 0], armR: [-88, 0, 28], foreR: [-150, 0, 0], thighL: [-14, 0, 12], thighR: [10, 0, -12] };
+// the archer turns side-on from the feet up (a spine twist this large would crush the torso and its cloth)
+P.drawBow = { root: [0, -50, 0], spine: [0, -22, 0], chest: [0, -12, 0], head: [0, 70, 0], armL: [-90, 0, -8], foreL: [0, 0, 0], armR: [-88, 0, 28], foreR: [-150, 0, 0], thighL: [-6, 0, 12], thighR: [6, 0, -12] };
 P.flute = { spine: [2, 10, 0], head: [8, -20, -12], neck: [0, -6, -6], armR: [-46, 0, -44], foreR: [-112, 0, 0], handR: [0, 0, 0], armL: [-60, 0, -30], foreL: [-104, 0, 0], thighL: [-6, 0, 0], thighR: [10, 0, -6], shinR: [12, 0, 0], footR: [-10, 0, 0] };
 P.bless = mix(relaxed, { spine: [-2, 0, 0], head: [6, 0, 0], armR: [-40, 0, 14], foreR: [-80, 0, 0], handR: [40, 0, 0] });
 P.armsCrossed = mix(relaxed, { spine: [-3, 0, 0], head: [-4, 0, 0], armL: [-34, 0, 26], foreL: [-110, 0, -40], armR: [-30, 0, -26], foreR: [-108, 0, 40] });

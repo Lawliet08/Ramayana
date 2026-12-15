@@ -25,12 +25,12 @@ export const SCENES = {
   },
   p_owl: {
     title: 'Prologue · The Owl', set: { era: 0, tint: { ...NIGHT, hemi: ['#6a70a0', '#1a1010', 0.9] }, props: [['banyan', 0, -3.5, 1.1], ['birds', 0, 5.6, -3.4], ['owl', 0, 5.4, -3.2], ['glow', 2, 9, -16, '#c8d4ff', 22, 0.55]] },
-    cast: { ash: { m: 'ash_young', at: [0.6, -0.4], face: 160, clip: 'sit' }, kripa: { m: 'kripa', at: [-1.7, 0.4], face: 70, clip: 'lieSide' } },
+    cast: { ash: { m: 'ash_young', at: [0.6, -0.4], face: 160, clip: 'sit' }, kripa: { m: 'kripa', at: [-1.7, 0.4], face: 70, clip: 'lieSide', props: false } },
     beats: [
       { cam: { pos: [5, 2.6, 6], look: [0, 1.4, -2], to: [3.6, 2.2, 4.8], dur: 9 }, text: 'That night the three survivors lay down under a banyan tree. Kripa slept. Ashwatthama could not.' },
       { cam: { pos: [1.2, 0.9, 2.2], look: [0, 5.4, -3.4], to: [0.8, 1.0, 1.6], dur: 8 }, text: 'A thousand crows roosted in the branches above him. Then an owl came out of the dark, silent, and killed them one by one as they slept.', fx: { kind: 'burst', pos: [0, 5.6, -3.4], color: [0.05, 0.04, 0.05], n: 40, speed: 3, grav: 4, life: 1.6, size: 0.25 } },
       { cam: 'close:ash', who: 'Ashwatthama', text: '"...As they slept."' },
-      { cam: 'two:ash:kripa', who: 'Kripa', do: { kripa: { clip: 'stand', face: 'ash' }, ash: { clip: 'stand', face: 'kripa' } }, text: '"Nephew, no. There is no dharma in killing sleeping men. Wait for the dawn and fight them as a warrior."' },
+      { cam: 'two:ash:kripa', who: 'Kripa', do: { kripa: { clip: 'stand', face: 'ash', props: true }, ash: { clip: 'stand', face: 'kripa' } }, text: '"Nephew, no. There is no dharma in killing sleeping men. Wait for the dawn and fight them as a warrior."' },
       { cam: 'ots:kripa:ash', who: 'Ashwatthama', do: { ash: 'talk' }, text: '"Was there dharma in the lie that killed my father? He laid down his bow because they told him I was dead."' },
       { cam: 'close:ash', who: 'Ashwatthama', do: { ash: 'stand' }, text: '"I am done with dharma, uncle."' },
     ],
@@ -92,7 +92,7 @@ export const SCENES = {
     beats: [
       { cam: 'full:drona', text: 'The fifteenth day of the war. No one could stand against Drona. So Krishna told the Pandavas to kill an elephant named Ashwatthama.' },
       { cam: 'med:drona', text: 'Then Yudhishthira, who had never told a lie, called across the field: "Ashwatthama is dead." And under his breath: "...the elephant." Krishna blew his conch over the last words.' },
-      { cam: 'close:drona', who: 'Drona', do: { drona: 'sitHeels' }, text: '"My son..."' },
+      { cam: 'close:drona', who: 'Drona', do: { drona: { clip: 'sitHeels', props: false } }, text: '"My son..."' },
       { cam: 'high:drona', text: 'Drona laid down his bow and closed his eyes. Dhrishtadyumna cut off his head while he sat in meditation.' },
       { cam: 'med:ash', do: { ash: { to: [1.6, 2.4], walk: 'run', then: 'fallKnees', speed: 4.2 } }, fx: 'shake', who: 'Ashwatthama', text: '"FATHER!"' },
       { cam: 'high:ash', text: 'That was the day the son of Drona stopped believing in dharma. It would take him thousands of years to begin again.' },
@@ -148,7 +148,7 @@ export const SCENES = {
   },
   c2_outro: {
     title: 'Memory · The Milk', set: { era: 3, tint: HOME },
-    cast: { boy: { m: 'ash_boy', at: [0, 0], face: 10, clip: 'stand' }, mom: { m: 'kripi', at: [1.3, -0.6], face: 'boy', clip: 'stand' }, drona: { m: 'drona', at: [-2.2, -1.4], face: 50, clip: 'stand' } },
+    cast: { boy: { m: 'ash_boy', at: [0, 0], face: 10, clip: 'stand' }, mom: { m: 'kripi', at: [1.3, -0.6], face: 'boy', clip: 'stand' }, drona: { m: 'drona', at: [-2.2, -1.4], face: 50, clip: 'stand', props: false } },
     beats: [
       { cam: 'full:boy', text: 'Long before the war, Drona was a poor teacher, too poor to buy a cow.' },
       { cam: 'two:mom:boy', do: { mom: 'offer' }, text: 'The rich boys of the village teased his son, who had never tasted milk. So his mother stirred rice flour into water, and gave him that.' },

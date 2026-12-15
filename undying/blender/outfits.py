@@ -67,13 +67,15 @@ def dhoti(acc, body, surf, o):
 
     base, border = hexrgb(o['color']), hexrgb(o.get('border', o['color']))
 
+    bw = o.get('border_w', 0.04)
+    yb, yt = hem + bw, hem + bw + 0.012   # the border's upper edge, a trim line's centre
+
     def color(V):
         y = V[:, 1]
         c = np.tile(base, (len(V), 1)) * np.clip(1 + 12 * folds(V), 0.8, 1.12)[:, None]   # darker in the folds
-        b = smoothstep(hem + 0.05, hem + 0.035, y)
-        c = mix(c, border, b)
+        c = mix(c, border, smoothstep(yb + 0.003, yb, y))   # the mesh is cut at both heights: a crisp edge
         if o.get('trim'):
-            t = np.exp(-((y - (hem + 0.06)) / 0.005) ** 2)
+            t = smoothstep(yt + 0.006, yt + 0.0045, y) * smoothstep(yt - 0.006, yt - 0.0045, y)
             c = mix(c, hexrgb(o['trim']), np.clip(t, 0, 1))
         if o.get('dirt'):
             c = c * (1 - o['dirt'] * smoothstep(hem + 0.25, hem, y))[:, None]
@@ -89,9 +91,11 @@ def dhoti(acc, body, surf, o):
             stitch = edge & (np.sin((V[:, 0] - V[:, 1]) * 700) > -0.2)
             c = np.where(stitch[:, None], c * 0.55, c)
         return np.clip(c, 0, 1)
+    cuts = ([yb, yb + 0.003] if o.get('border', o['color']) != o['color'] else []) + \
+        ([yt - 0.006, yt - 0.0045, yt + 0.0045, yt + 0.006] if o.get('trim') else [])
     P, f = Wd.helper_garment(acc, body, surf, 'helper-tights', keep,
                              o.get('gap', 0.006), loose=loose, slot=o.get('slot', 'cloth'), color=color, folds=folds,
-                             ragged=o.get('ragged', 0.0), hem_y=hem)
+                             ragged=o.get('ragged', 0.0), hem_y=hem, slices=() if o.get('ragged') else cuts)
     if o.get('patch'):
         patch(acc, body, P, f, o['patch'], knee + (top - knee) * 0.4, o)
     if o.get('pleat', True):
@@ -105,7 +109,7 @@ def patch(acc, body, P, f, S, cy, o, w=0.07, h=0.085):
     """A darned square of coarser cloth sewn onto the garment over one thigh, its edges stitched."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
-    bvh = BVHTree.FromPolygons([tuple(p) for p in P], f.tolist())
+    bvh = BVHTree.FromPolygons([tuple(p) for p in P], [list(x) for x in f])
     cx = body.heads['thigh' + S][0]
     n = 9
     V, C, Wt = [], [], []
@@ -155,7 +159,8 @@ def pleat(acc, body, surf, top, bottom, o, back=False):
         for c in range(cols):
             u = c / (cols - 1) - 0.5
             zig = (0.012 + 0.008 * t) * (1 if c % 2 else -1) * (0.5 if back else 1.0)
-            V.append([u * width * 2, y, z0 + zig * 0.5 * sz])
+            dy = o.get('pleat_zig', 0.0) * (c % 2) * (r == rows - 1) * (not back)   # the folded edges end in points
+            V.append([u * width * 2, y - dy, z0 + zig * 0.5 * sz])
         W.append(None)
     V = np.array(V)
     for r in range(rows - 1):
@@ -169,8 +174,8 @@ def pleat(acc, body, surf, top, bottom, o, back=False):
         Wt.append(w)
     base = hexrgb(o.get('pleat_color', o['color']))
     C = np.array([base * (0.8 + 0.2 * ((i % cols) % 2)) for i in range(len(V))])
-    border = hexrgb(o.get('border', o['color']))
-    C[-cols:] = border
+    if o.get('pleat_border', True):
+        C[-cols:] = hexrgb(o.get('border', o['color']))
     acc.add(V, F, o.get('slot', 'cloth'), np.array(Wt), C)
 
 

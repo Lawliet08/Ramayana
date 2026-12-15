@@ -15,6 +15,34 @@ def onehot(name):
     return w
 
 
+def trunk_under(acc, body, V, F, reach=0.05, full=0.025):
+    """Skin under a cloth that hangs from the trunk takes the trunk's weights (its share of the
+    upper arm moves to the shoulder), fading out with distance from the cloth: a raised arm then
+    cannot carry the side of the chest out through the cloth. Rewrites the exported skin too."""
+    from items2 import torso_weights
+    bvh = BVHTree.FromPolygons([tuple(p) for p in V], [[int(i) for i in f] for f in F])
+    g = body.gi
+    W = body.W
+    arm = sum(W[:, g[b + s]] for b in ('arm', 'fore', 'hand') for s in 'LR')
+    ys = min(body.heads['armL'][1], body.heads['armR'][1]) - 0.03
+    VN = body.surf.VN
+    changed = []
+    for i in np.where((arm > 0.002) & (arm < 0.6) & (body.v[:, 1] < ys))[0]:
+        loc, n, fi, d = bvh.find_nearest(Vector(tuple(body.v[i])), reach)
+        if loc is None or (np.array(loc) - body.v[i]) @ VN[i] < -0.004:   # the cloth must lie over this skin
+            continue
+        k = smoothstep(reach, full, d)
+        W[i] = W[i] * (1 - k) + torso_weights(W[i]) * k
+        changed.append(i)
+    if changed and getattr(body, 'skin_entry', None):
+        ei, keep = body.skin_entry
+        ch = np.array(changed)
+        pos = np.clip(np.searchsorted(keep, ch), 0, len(keep) - 1)
+        ok = keep[pos] == ch
+        acc.W[ei][pos[ok]] = W[ch[ok]]
+    return len(changed)
+
+
 # ---------------------------------------------------------------- the body surface
 
 class Surf:
@@ -72,6 +100,38 @@ class Surf:
             loc, n, i, d = self.nearest(p)
             out[k] = self.bary(loc, i) @ C[self.tris[i]]
         return out
+
+    def nearest_trunk(self, p):
+        """Nearest skin that is not mostly arm (cloth lying on the chest beside a hanging arm)."""
+        if not hasattr(self, 'tbvh'):
+            g = self.body.gi
+            W = self.body.W
+            arm = sum(W[:, g[b + s]] for b in ('arm', 'fore', 'hand') for s in 'LR')
+            self.tkeep = np.where(arm[self.tris].mean(1) < 0.5)[0]
+            self.tbvh = BVHTree.FromPolygons([tuple(p) for p in self.V], self.tris[self.tkeep].tolist(), all_triangles=True)
+        loc, n, i, d = self.tbvh.find_nearest(Vector(tuple(p)))
+        if loc is None:
+            return self.nearest(p)
+        i = self.tkeep[i]
+        loc = np.array(loc)
+        return loc, self.normal_at(loc, i), i, d
+
+    def trunk_weights_at(self, p):
+        """Weights of the nearest trunk skin: such cloth must move with the chest, never with the arm."""
+        loc, n, i, d = self.nearest_trunk(p)
+        return self.bary_weights(loc, i)
+
+    def project_trunk(self, p, gap, hug=None):
+        """Float p at least `gap` off the trunk (and, with hug, no more than gap + hug)."""
+        loc, n, i, d = self.nearest_trunk(p)
+        off = (p - loc) @ n
+        if off < gap:
+            p = loc + n * gap
+        elif hug is not None and off > gap + hug:   # drawn in sideways only: under an armpit a pull along n would lift it
+            nh = np.array([n[0], 0.0, n[2]])
+            if nh @ nh > 1e-6:
+                p = p - unit(nh) * (off - gap - hug)
+        return p, n
 
     def project(self, p, gap):
         """Push point p out of the body so it floats at least `gap` above the skin."""
@@ -150,10 +210,60 @@ def subdivide(V, F, attrs=()):
     return np.array(V), out, [np.array(a) for a in A]
 
 
-def layer(acc, surf, face_sel, levels, thick_fn, color_fn, slot, weights=None, smooth_edges=0):
+def slice_mesh(V, F, attrs, ys, axis=1, wrap=None):
+    """Cut a mesh along the planes coord[axis] = y for each y in ys, so that a colour border can be crisp: every
+    edge crossing a plane gets a vertex on it (shared by the faces on both sides) and every face crossing it is
+    split in two. attrs are per-vertex arrays carried along (weights, normals...). axis may also be a function of
+    the vertex positions (an angle round the body, say): its level sets are cut. wrap: that field's period; a face
+    spanning more than half of it straddles the field's seam and is left whole."""
+    V = [np.asarray(v, float) for v in V]
+    A = [[np.asarray(x, float) for x in a] for a in attrs]
+    F = [list(f) for f in F]
+    for y0 in ys:
+        cut = {}
+        G = list(axis(np.array(V)) if callable(axis) else np.array(V)[:, axis])
+
+        def mid(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in cut:
+                a_, b_ = k
+                t = (y0 - G[a_]) / (G[b_] - G[a_])
+                cut[k] = len(V)
+                V.append(V[a_] + (V[b_] - V[a_]) * t)
+                G.append(y0)
+                for arr in A:
+                    arr.append(arr[a_] + (arr[b_] - arr[a_]) * t)
+            return cut[k]
+        out = []
+        for f in F:
+            s = [G[i] - y0 for i in f]
+            if min(s) >= 0 or max(s) <= 0 or (wrap is not None and max(s) - min(s) > wrap / 2):
+                out.append(f)
+                continue
+            up, dn = [], []
+            n = len(f)
+            for j in range(n):
+                a, b, sa, sb = f[j], f[(j + 1) % n], s[j], s[(j + 1) % n]
+                if sa >= 0:
+                    up.append(a)
+                if sa <= 0:
+                    dn.append(a)
+                if sa * sb < 0:
+                    m = mid(a, b)
+                    up.append(m); dn.append(m)
+            for poly in (up, dn):
+                if len(poly) >= 3:
+                    out.append(poly)
+        F = out
+    return np.array(V), F, [np.array(a) for a in A]
+
+
+def layer(acc, surf, face_sel, levels, thick_fn, color_fn, slot, weights=None, smooth_edges=0, slices=(), cut_below=None):
     """A layer conforming to the skin (hair cap, beard, tight cloth, armour): the selected body
     faces are subdivided, projected back onto the skin and lifted by thick_fn(P, N).
-    smooth_edges relaxes the open edges along the skin so a cut-out reads as a clean curve."""
+    smooth_edges relaxes the open edges along the skin so a cut-out reads as a clean curve.
+    slices: skin heights cut into the mesh for crisp colour borders; cut_below: a clean, level edge there
+    (select a little more than needed and the part below is cut away)."""
     vs, f = submesh(surf.quads, face_sel)
     V = surf.V[vs]
     W = surf.body.W[vs]
@@ -177,6 +287,11 @@ def layer(acc, surf, face_sel, levels, thick_fn, color_fn, slot, weights=None, s
             W[i] = surf.bary_weights(loc, ti)
     t = np.asarray(thick_fn(P, N))
     out = P + (N * t[:, None] if t.ndim == 1 else t)   # thick_fn gives a lift along the normal, or offset vectors
+    if slices or cut_below is not None:
+        planes = sorted(set(list(slices) + ([cut_below] if cut_below is not None else [])))
+        P, F, (out, N, W) = slice_mesh(P, F, (out, N, np.asarray(W)), planes)
+        if cut_below is not None:
+            F = [f for f in F if P[f, 1].mean() > cut_below]
     C = color_fn(P) if callable(color_fn) else color_fn
     acc.add(out, F, slot, W if weights is None else weights, C)
     return out, F, P, N
@@ -235,9 +350,11 @@ def tube_mesh(pts, radius, segs=6, flat=1.0, normal_hint=None, cap_end=True):
 # ---------------------------------------------------------------- garments from MakeHuman helpers
 
 def helper_garment(acc, body, surf, group, keep, gap, loose=None, slot='cloth', color=None, folds=None, hem=0.006,
-                   weights_from='helper', ragged=0.0, arms=False, hem_y=None):
+                   weights_from='helper', ragged=0.0, arms=False, hem_y=None, slices=(), top_cut=None):
     """Cut a garment out of a MakeHuman helper mesh (skirt / tights) and fit it over the body.
-    keep(p) -> bool per face centroid; gap/loose(p) give the offset above the skin."""
+    keep(p) -> bool per face centroid; gap/loose(p) give the offset above the skin. slices: heights where the
+    colour changes (a border's edge), cut into the mesh so the change is crisp. top_cut: cut the top edge level
+    at that height (keep() must select a little above it). Returns (P, faces)."""
     B = body.B
     faces = B.group_faces(group)
     cen = body.v[faces].mean(1)
@@ -273,11 +390,17 @@ def helper_garment(acc, body, surf, group, keep, gap, loose=None, slot='cloth', 
             for j, i in enumerate(loop):
                 P[i, 1] += ragged * (0.5 + 0.5 * math.sin(j * 2.7) * math.sin(j * 0.9 + 1)) * (RNG.random() * 0.8 + 0.4) * 0.5
                 P[i, 1] -= ragged * 0.25
-    V2, F2 = add_hem(P, f.tolist(), N, None, hem, loops) if hem else (P, f.tolist())
+    F1 = f.tolist()
+    if slices or top_cut is not None:
+        P, F1, (W, N) = slice_mesh(P, F1, (W, N), sorted(list(slices) + ([top_cut] if top_cut is not None else [])))
+        if top_cut is not None:   # a waistband cut level instead of following the helper's rows
+            F1 = [fc for fc in F1 if P[fc, 1].mean() < top_cut]
+        loops = boundary_loops(F1)
+    V2, F2 = add_hem(P, F1, N, None, hem, loops) if hem else (P, F1)
     W2 = np.concatenate([W, np.concatenate([W[l] for l in loops]) if loops and hem else np.zeros((0, W.shape[1]))])
     C = color(V2) if callable(color) else color
     acc.add(V2, F2, slot, W2, C)
-    return P, f
+    return P, F1
 
 
 def skin_shell(acc, body, surf, mask, offset, slot, color, hem=0.004, min_mask=0.5, smooth_edge=False):
@@ -408,9 +531,13 @@ def scalp_mask_at(body, P, style):
     keys = style.get('hairline', HAIRLINE)
     ka = np.array([k[0] for k in keys]); kh = np.array([k[1] for k in keys])
     h = np.interp(a, ka, kh) + style.get('hairline_shift', 0.0)
-    m = smoothstep(h - 0.004, h + 0.008, y)
-    ear = (np.abs(x) > 0.066) & (a > 74) & (a < 118) & (y < 0.0)
-    m = m * np.where(ear, smoothstep(-0.02, 0.0, y), 1.0)
+    # where the hairline drops steeply (behind the ear) a fixed vertical fade would be narrower than a face and
+    # step along the mesh: widen it by the slope so the edge fades over the same distance everywhere
+    slope = np.abs(np.interp(a + 2, ka, kh) - np.interp(np.maximum(a - 2, 0), ka, kh)) / (4 * 0.0016)
+    f = np.sqrt(1 + slope ** 2)
+    m = smoothstep(h - 0.004 * f, h + 0.008 * f, y)
+    ear = smoothstep(0.060, 0.070, np.abs(x)) * smoothstep(68, 78, a) * smoothstep(126, 114, a) * smoothstep(0.0, -0.02, y)
+    m = m * (1 - ear)   # the ear stays clear (a soft-edged cut-out: a hard one leaves a saw-tooth hairline)
     m = m * smoothstep(-0.16, -0.12, y)
     return np.clip(m, 0, 1), th, (x, y, z)
 
@@ -433,15 +560,35 @@ def hair_cap(acc, body, surf, style, color, edge=None):
 
     keys = style.get('hairline', HAIRLINE)
     ka = np.array([k[0] for k in keys]); kh = np.array([k[1] for k in keys])
+    hw_all = body.W[:, body.gi['head']]
+    hk_cache = {}
+
+    def headk(P):
+        """Fade out where the head gives way to the neck: the cap's faces end there (on the mesh grid), so
+        the hair must already have melted into skin or its edge shows as a staircase."""
+        key = P.tobytes()
+        if key not in hk_cache:
+            out = np.empty(len(P))
+            for k, p in enumerate(P):
+                loc, n, i, d = surf.nearest(p)
+                out[k] = surf.bary(loc, i) @ hw_all[surf.tris[i]]
+            hk_cache[key] = smoothstep(0.3, 0.62, out)
+        return hk_cache[key]
+
+    def mask(P):
+        mv, tv, xyz = scalp_mask_at(body, P, style)
+        return mv * headk(P), tv, xyz
 
     def thick(P, N):
-        mv, tv, (xx, yy, zz) = scalp_mask_at(body, P, style)
+        mv, tv, (xx, yy, zz) = mask(P)
         above = yy - (np.interp(np.abs(tv), ka, kh) + style.get('hairline_shift', 0.0))
         ramp = smoothstep(-0.004, style.get('ramp', 0.03), above)
         top = smoothstep(-0.02, 0.06, yy)
         back = smoothstep(90, 170, np.abs(tv))
         t = 0.002 + vol * (0.45 + 0.55 * top) + style.get('back_volume', 0.004) * back * smoothstep(-0.1, -0.03, yy)
-        g = np.sin(np.radians(tv) * groove + np.sin(yy * 70) * 0.7)
+        g = np.sin(np.radians(tv) * groove + np.sin(yy * 70) * style.get('wobble', 0.7))
+        if style.get('crown_fade'):   # the grooves meet at the crown: fade them there before they alias into noise
+            g = g * smoothstep(0.015, style['crown_fade'], np.sqrt(xx ** 2 + zz ** 2))
         clump = np.sin(np.radians(tv) * groove * 0.37 + 1.3) * 0.5 + 0.5
         t = t * (1 + style.get('groove_depth', 0.3) * g * smoothstep(0.3, 0.9, mv)) * (1 + 0.25 * clump * style.get('clumpy', 0))
         if style.get('part'):
@@ -451,19 +598,27 @@ def hair_cap(acc, body, surf, style, color, edge=None):
         return t * smoothstep(0.0, 0.9, mv) * (0.15 + 0.85 * ramp) + 0.0004
 
     def col(P):
-        mv, tv, (xx, yy, zz) = scalp_mask_at(body, P, style)
-        g = np.sin(np.radians(tv) * groove + np.sin(yy * 70) * 0.7)
-        c = np.tile(base, (len(P), 1)) * (0.82 + 0.18 * g)[:, None]
+        mv, tv, (xx, yy, zz) = mask(P)
+        g = np.sin(np.radians(tv) * groove + np.sin(yy * 70) * style.get('wobble', 0.7))
+        if style.get('crown_fade'):
+            g = g * smoothstep(0.015, style['crown_fade'], np.sqrt(xx ** 2 + zz ** 2))
+        tone = style.get('tone', 0.18)
+        c = np.tile(base, (len(P), 1)) * (1 - tone + tone * g)[:, None]
         if style.get('gray'):
             streak = (np.sin(np.radians(tv) * 11.0 + 2) > 0.55) * style['gray']
             c = mix(c, hexrgb('#8a8680'), streak * 0.7)
+        if style.get('temples'):   # grey strands combed back from the temples, over the ears
+            tc, tk = style['temples']
+            tmp = np.exp(-((np.abs(tv) - 84) / 24) ** 2) * smoothstep(-0.035, -0.01, yy) * smoothstep(0.075, 0.03, yy)
+            streak = 0.35 + 0.65 * smoothstep(0.1, 0.6, np.sin(yy * 380 + np.radians(tv) * 3.0))
+            c = mix(c, hexrgb(tc), np.clip(tmp * streak * tk, 0, 1))
         if style.get('part'):   # a centre parting from the hairline back over the crown
             pk = np.exp(-(np.radians(tv) / 0.035) ** 2) * (np.abs(tv) < 60) * smoothstep(0.0, 0.03, yy)
             sk = surf.color_at(P, hexrgb(edge or '#8a5a3e')) if edge is not None else np.tile(hexrgb('#8a5a3e'), (len(P), 1))
             c = mix(c, sk * 0.85, np.clip(pk * 0.8, 0, 1))
-        if edge is not None:   # the hairline melts into the skin instead of ending in a saw-tooth
-            sk = surf.color_at(P, hexrgb(edge))
-            c = mix(sk * 0.9 + base * 0.1, c, smoothstep(0.08, 0.7, mv))
+        if edge is not None:   # the hairline melts into the skin instead of ending in a saw-tooth (the cap's own
+            sk = surf.color_at(P, hexrgb(edge))   # last faces are pure skin, so its cut edge never shows)
+            c = mix(mix(sk, sk * 0.9 + base * 0.1, smoothstep(0.0, 0.1, mv)), c, smoothstep(0.08, 0.7, mv))
         return np.clip(c, 0, 1)
     layer(acc, surf, sel, style.get('levels', 1), thick, col, 'hair')
     return m
@@ -573,7 +728,7 @@ def beard_mask_at(body, P, kind):
     return np.clip(m, 0, 1), (x, y, z)
 
 
-def beard(acc, body, surf, kind, color, length=0.0, gray=0.0, skin=None):
+def beard(acc, body, surf, kind, color, length=0.0, gray=0.0, skin=None, mustache_kw=None):
     """A beard as one soft mass lying on the skin: fuller on the chin, thinner on the cheeks and
     the upper lip (where the mustache sits), broad clumps in the shape, grey streaks in the colour."""
     q = surf.quads
@@ -618,8 +773,10 @@ def beard(acc, body, surf, kind, color, length=0.0, gray=0.0, skin=None):
             dirn = unit(-body.hy * 1.0 + body.hz * 0.25 + body.hx * a * 0.1)
             pts = comb_lock(surf, loc, nn, dirn, length * (1 - 0.3 * abs(a)), 8, 0.008, gravity=0.35, stiff=0.85, seed=k + 3)
             lock_geometry(acc, surf, pts, 0.016 - 0.004 * abs(a), 0.009, color, tip_w=0.2, gray=gray)
-    if kind in ('full', 'long', 'short'):
-        mustache(acc, body, surf, color, up=False, gray=gray, size=1.3, gap=0.0045)
+    if kind in ('full', 'long', 'short') and mustache_kw is not False:
+        kw = dict(up=False, gray=gray, size=1.3, gap=0.0045)
+        kw.update(mustache_kw or {})
+        mustache(acc, body, surf, kw.pop('color', color), **kw)
 
 
 def mustache(acc, body, surf, color, up=False, size=1.0, gray=0.0, gap=0.0022, droop=1.0, part=0.0):

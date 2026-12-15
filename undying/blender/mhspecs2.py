@@ -6,6 +6,11 @@ C = 'expression/units/caucasian/'
 RACE = (0.3, 0.12, 0.58)
 
 
+# a hairline receding at the temples (azimuth degrees from the front -> height above the skull centre)
+RECEDE = [(0, 0.05), (28, 0.05), (50, 0.035), (64, 0.0), (74, -0.035), (84, -0.03), (92, -0.02), (104, -0.022), (114, -0.06),
+          (140, -0.09), (180, -0.105)]
+
+
 def lr(name, v):
     return {name % 'l': v, name % 'r': v}
 
@@ -54,35 +59,48 @@ CAST = {
         props=[('gada', 'handR')],
         colors={'metal': '#B8892E', 'gold': '#D9AE4A'}, glowI=1.2, decimate=0.5),
 
-    # 04 - Drona: 75, 1.83 m, tall and wiry; long white beard, white topknot, three ash lines, sacred thread, ochre dhoti, the great bow.
+    # 04 - Drona (sheet 04): 75, 1.83 m, tall, wiry and straight-backed; white hair combed up into a knot tied with an ochre
+    # cord, a long white beard in one groomed mass to mid-chest, the tripundra, a cream uttariya with a red border over the left
+    # shoulder (short end to the waist in front, long end across the back to mid-thigh), the sacred thread, gold armlets, an
+    # ochre kachha dhoti to the ankle, barefoot, and the great bow, taller than he is.
     'drona': dict(
-        body=dict(gender=1, age=75, muscle=0.55, weight=0.2, height=0.62, proportions=0.9, race=RACE),
-        details=merge(lr('cheek/%s-cheek-volume-decr', 0.8), lr('cheek/%s-cheek-bones-incr', 0.5),
+        body=dict(gender=1, age=75, muscle=0.6, weight=0.22, height=0.62, proportions=0.9, race=RACE),
+        details=merge(lr('cheek/%s-cheek-volume-decr', 0.8), lr('cheek/%s-cheek-bones-incr', 0.5), lr('eyes/%s-eye-push1-in', 0.45),
                       {'eyebrows/eyebrows-trans-forward': 0.5, 'nose/nose-hump-incr': 0.5, 'nose/nose-scale-vert-incr': 0.3,
-                       'forehead/forehead-temple-decr': 0.5}),
-        hands=('relaxed', 'grip'), height_m=1.83,
-        skin='#8C5E40', blush='#8e4630', lips='#6a3a30', hair_color='#E6E2DA', iris='#2A1A12', mark='tripundra',
-        hair=dict(kind='topknot', color='#E6E2DA', height=0.075, radius=0.034, band_color=None, band_h=0.02, thread='#EDE3B0',
-                  cap=dict(volume=0.004, grooves=44, groove_depth=0.2, back_volume=0.003, color='#D8D4CC')),
-        brow_thick=1.25, brow_color='#E0DCD4', beard='long', beard_len=0.15, beard_color='#E6E2DA',
-        lower=dict(kind='dhoti', color='#B8782A', border='#8A4A1A', length=0.62, loose=0.03, gather=0.6, pleat_to=1.0, tuck=0.5, slot='cloth'),
-        items=[('thread3', dict(color='#EDE3B0')), ('pallu', dict(color='#E8E2D0', border='#B8782A', width=0.2, hang_to=1.0, end_w=0.06)),
-               ('armlets', dict(t=0.33, color='#FFFFFF'))],
+                       'forehead/forehead-temple-decr': 0.7}),
+        hands=('grip', 'relaxed'), height_m=1.83,
+        skin='#7B5036', blush='#84402c', lips='#5a3226', hair_color='#DDD8CF', iris='#2A1D15', mark='tripundra',
+        hair=dict(kind='topknot', color='#DDD8CF', height=0.085, radius=0.034, band_color=None, band_h=0.02, thread='#B8782A',
+                  coil=5, cords=[(0.16, 0.006), (0.25, 0.006)], taper=0.12,
+                  cap=dict(volume=0.008, grooves=18, groove_depth=0.12, wobble=0.1, tone=0.1, back_volume=0.014, color='#DCD7CE',
+                           hairline=RECEDE, crown_fade=0.07)),
+        brow_thick=1.35, brow_color='#E8E4DC',
+        beard='full', beard_len=0.03, beard_color='#E2DED6', beard_gray=0.15,
+        beard_mustache=dict(size=1.5, droop=2.6, color='#E0DCD4'),
+        beard_mass=dict(length=0.3, width=0.064, thick=0.032, narrow=0.32, point=0.4),
+        lower=dict(kind='dhoti', color='#B27432', length=0.9, loose=0.02, gather=0.3, pleat_to=0.92, tuck=0.45, pleat_border=False,
+                   pleat_zig=0.014, slot='cloth'),
+        items=[('thread3', dict(color='#EDE3B0')),
+               ('mantle', dict(color='#E8E1CF', border='#9E2A1E', border_w=0.03, front_y=1.07, back_y=0.79, sleeve_y=1.40, rag=0.0, drop=0.12,
+                               back_line='neck', torso=True)),
+               ('armlets', dict(t=0.42, color='#FFFFFF'))],
         props=[('bow', 'handL')],
-        colors={'gold': '#C8A040'}, glowI=1.0, decimate=0.5),
+        colors={'gold': '#C9A24A', 'metal': '#8A6A3A'}, glowI=1.0, decimate=0.5),
 
     # 05 - Kripi: 45, 1.62 m, warm and worn; dark red sari with an orange border, hair in a bun, bangles, red bindi.
     'kripi': dict(
-        body=dict(gender=0, age=45, muscle=0.4, weight=0.5, height=0.35, proportions=0.9, race=RACE, cup=0.5, firmness=0.4),
-        details=merge(lr('cheek/%s-cheek-volume-incr', 0.2), {'mouth/mouth-angles-up': 0.15}),
+        body=dict(gender=0, age=48, muscle=0.4, weight=0.5, height=0.35, proportions=0.9, race=RACE, cup=0.5, firmness=0.4),
+        details=merge(lr('cheek/%s-cheek-volume-incr', 0.2), {'mouth/mouth-angles-up': 0.1}),
         hands=('relaxed', 'relaxed'), height_m=1.62,
-        skin='#8E5E40', blush='#a04c36', lips='#7a3a30', hair_color='#1A1412', iris='#2A1A10', mark='bindi',
-        hair=dict(kind='bun', color='#1A1412', size=0.06, flowers='#F2EEDD', cap=dict(part=True, volume=0.009, side_volume=0.012, back_volume=0.006)),
+        skin='#8C5A3E', blush='#9a4a36', lips='#74392e', hair_color='#221C19', iris='#2A1A10', mark='bindi',
+        hair=dict(kind='bun', color='#221C19', size=0.066, phi=-32,
+                  cap=dict(part=True, volume=0.009, side_volume=0.010, back_volume=0.006, temples=('#8A8178', 0.85))),
         brow_thick=0.6, brow_angle=0.1, brow_lift=0.002,
-        items=[('blouse', dict(color='#5A1418', sleeve=0.4)),
-               ('sari', dict(color='#7A1E22', border='#E07A20', zari='#E8C060')),
-               ('bangles', dict(count=4, color='#B04030')), ('necklace', dict(color='#FFFFFF', drop=0.06, r=0.004))],
-        colors={'gold': '#D1A447'}, glowI=1.0, decimate=0.5),
+        items=[('blouse', dict(color='#4E1C18', sleeve=0.4)),
+               ('sari', dict(color='#6E1F1A', border='#D9762B', border_w=0.028, flare=0.08, pleat_zig=0.012, pallu_w=0.23,
+                             hang_to=0.32, pallu_kw=dict(over=0.06, end_w=0.10, border_w=0.015, top_out=0.75, front_k=0.62, drift=0.0))),
+               ('bangles', dict(count=3))],
+        colors={'gold': '#C9A24A'}, glowI=1.0, decimate=0.5),
 
     # 11 - Draupadi: 30, 1.68 m, fierce and dignified; long black hair worn open, crimson silk sari with a gold border.
     'draupadi': dict(
@@ -101,18 +119,23 @@ CAST = {
 
     # 06 - Kripa: 70 but strong, 1.78 m; grey full beard, grey topknot, steel armour, violet dhoti, a sword.
     'kripa': dict(
-        body=dict(gender=1, age=68, muscle=0.78, weight=0.45, height=0.5, proportions=0.95, race=RACE),
-        details=merge(lr('cheek/%s-cheek-bones-incr', 0.4), {'eyebrows/eyebrows-trans-down': 0.3, 'nose/nose-hump-incr': 0.4,
-                                                              'head/head-square': 0.3}),
-        hands=('relaxed', 'grip'), height_m=1.78,
-        skin='#8A5A3C', blush='#8e4630', lips='#5e3028', hair_color='#9C968C', iris='#2A1A12',
-        hair=dict(kind='topknot', color='#9C968C', height=0.06, radius=0.032, band_color='#B8BCC0', band_h=0.03,
-                  cap=dict(volume=0.005, grooves=40, groove_depth=0.2, back_volume=0.004, color='#8C867C')),
-        brow_thick=1.3, brow_color='#A8A298', beard='full', beard_len=0.03, beard_color='#9C968C', beard_gray=0.3,
-        lower=dict(kind='dhoti', color='#4A2A6A', border='#B8BCC0', length=0.5, loose=0.016, gather=0.35, pleat_to=1.0, tuck=0.5, slot='cloth'),
-        items=[('kavacha', {}), ('silk_sash', dict(color='#2A1A3A', side=1)), ('vambraces', {}), ('pauldrons', dict(spikes=0, thick=0.012))],
-        props=[('sword_young', 'handR')],
-        colors={'metal': '#8E9398', 'gold': '#B8BCC0'}, glowI=1.0, decimate=0.5),
+        body=dict(gender=1, age=66, muscle=0.88, weight=0.5, height=0.5, proportions=0.95, race=RACE),
+        details=merge(lr('cheek/%s-cheek-bones-incr', 0.4), {'eyebrows/eyebrows-trans-down': 0.35, 'nose/nose-hump-incr': 0.4,
+                                                              'head/head-square': 0.3, 'neck/neck-scale-horiz-incr': 0.4}),
+        hands=('relaxed', 'relaxed'), height_m=1.78,
+        skin='#85583B', blush='#8e4630', lips='#5e3028', hair_color='#8F8A82', iris='#2A1A12',
+        hair=dict(kind='topknot', color='#8F8A82', height=0.05, radius=0.025, band_color=None, band_h=0.016, thread='#4A3324',
+                  coil=4, cords=[(0.2, 0.011)], taper=0.15,
+                  cap=dict(volume=0.008, grooves=18, groove_depth=0.12, wobble=0.1, tone=0.12, back_volume=0.012, color='#8C877F',
+                           crown_fade=0.07)),
+        brow_thick=1.5, brow_color='#B4AEA6', beard='full', beard_len=0.03, beard_color='#8F8A82', beard_gray=0.25,
+        beard_mustache=dict(size=1.45, droop=2.2, color='#8C877F'),
+        beard_mass=dict(length=0.2, width=0.07, thick=0.034, narrow=0.2, point=0.3, fwd=0.45),
+        lower=dict(kind='dhoti', color='#5A4878', border='#8A63C9', border_w=0.04, length=0.76, loose=0.02, gather=0.3, pleat_to=1.0,
+                   tuck=0.6, pleat_border=False, pleat_zig=0.014, slot='cloth'),
+        items=[('lamellar', {}), ('quilted_band', {}), ('plated_belt', {})],
+        props=[('sword_kripa_sheathed', 'hips')],
+        colors={'metal': '#6E747A', 'gold': '#B8BCC0'}, glowI=1.0, decimate=0.5),
 
     # 10 - Arjuna, old (Dvaraka): 75, 1.76 m; grey hair and beard, worn iron armour, tired eyes, the Gandiva.
     'arjuna_old': dict(

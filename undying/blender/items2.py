@@ -315,6 +315,78 @@ def long_hair(acc, body, surf, color='#141010', length=0.55, phi=10, span=92, nc
             lock(theta, phi - 14 - 6 * i, fl * (0.9 + 0.2 * rng.random()), thick * (0.9 + 0.2 * rng.random()), fwd=front_fwd, sw=0, k=50 + i)
 
 
+def beard_mass(acc, body, surf, color, length=0.3, width=0.062, thick=0.03, gray=0.0, narrow=0.3, fwd=0.35, cols=23, rows=15,
+               seed=3, streak='#A8A39A', jaw_up=0.05, jaw_back=0.075, gravity=0.55, stiff=0.85, point=0.35, tip=0.1):
+    """A long beard as one groomed mass: rooted along the jaw from ear to ear, it falls over the throat onto the
+    chest, thick below the chin and thinning to soft ends. A closed shell (not separate locks), its strands drawn
+    in the colour and in shallow waves across the front."""
+    hx, hy, hz = body.hx, body.hy, body.hz
+    chin_c = body.chin + hz * 0.004 - hy * 0.008
+    rng = np.random.default_rng(seed)
+    paths = []
+    for c in range(cols):
+        u = c / (cols - 1) * 2 - 1
+        a = u * math.pi / 2
+        root = chin_c + hx * width * math.sin(a) + hy * jaw_up * (1 - math.cos(a)) - hz * jaw_back * (1 - math.cos(a))
+        loc, nn, i, d = surf.nearest(root)
+        ln = length * (1 - point * u * u) * (1 + 0.05 * (rng.random() - 0.5))
+        pts = comb_lock(surf, loc, nn, unit(-hy + hz * fwd + hx * u * 0.08), ln, 16, 0.006, gravity=gravity, stiff=stiff, seed=seed + c)
+        paths.append(resample(pts, rows))
+    G = np.stack(paths, 1)
+    for _ in range(2):   # one mass: neighbouring strands stay together
+        G[:, 1:-1] = (G[:, :-2] + 2 * G[:, 1:-1] + G[:, 2:]) / 4
+    N = np.zeros_like(G)
+    T = np.zeros(G.shape[:2])
+    for r in range(rows):
+        t = r / (rows - 1)
+        for c in range(cols):
+            u = c / (cols - 1) * 2 - 1
+            p = G[r, c].copy()
+            p[0] *= 1 - narrow * t   # gathered towards the ends
+            G[r, c], _ = surf.project(p, 0.006)
+            nn = surf.nearest(G[r, c])[1]
+            N[r, c] = unit(nn * 0.5 + hz * 0.8)
+            prof = smoothstep(0.0, 0.14, t) * (1 - (1 - tip) * t) + 0.12
+            T[r, c] = thick * prof * (1 - 0.75 * u ** 4) * (1 + 0.12 * math.sin(u * math.pi * 7 + t * 5))
+    front = G + N * T[..., None]
+    M = 2 * cols
+    loops = np.concatenate([front, G[:, ::-1]], 1)   # each row: across the front, back across the inside
+    V = loops.reshape(-1, 3)
+    F = [[r * M + j, r * M + (j + 1) % M, (r + 1) * M + (j + 1) % M, (r + 1) * M + j] for r in range(rows - 1) for j in range(M)]
+    j0 = cols // 2
+    n0 = np.cross(V[F[j0][1]] - V[F[j0][0]], V[F[j0][3]] - V[F[j0][0]])
+    if n0 @ hz < 0:
+        F = [f[::-1] for f in F]
+    V = list(V)
+    for r, want in ((0, hy), (rows - 1, -hy)):   # close the ends
+        ring_ = loops[r]
+        cidx = len(V)
+        V.append(ring_.mean(0) + want * 0.004)
+        cap = [[r * M + j, r * M + (j + 1) % M, cidx] for j in range(M)]
+        if sum(np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]) @ want for f in cap) < 0:
+            cap = [f[::-1] for f in cap]
+        F += cap
+    V = np.array(V)
+    base, st = hexrgb(color), hexrgb(streak)
+    hw = onehot('head')
+    C, W = [], []
+    for vi, p in enumerate(V):
+        if vi >= rows * M:
+            r, j = (0 if vi == rows * M else rows - 1), 0
+        else:
+            r, j = divmod(vi, M)
+        t = r / (rows - 1)
+        c = j if j < cols else M - 1 - j
+        u = c / (cols - 1) * 2 - 1
+        k = 1.0 if j < cols else 0.78
+        cc = base * (0.88 + 0.12 * math.sin(u * math.pi * 9 + t * 2.3)) * k
+        cc = mix(cc, st, (0.35 + 0.5 * gray) * (math.sin(u * math.pi * 13 + 1.7 + t * 1.5) > 0.55))
+        C.append(cc)
+        kk = float(smoothstep(0.08, 0.5, t))
+        W.append(hw * (1 - kk) + torso_weights(surf.weights_at(p)) * kk)
+    acc.add(V, F, 'hair', np.array(W), np.clip(np.array(C), 0, 1))
+
+
 def wild_hair(acc, body, surf, color='#8a8680', length=0.4, n=34, skin=None, seed=7, thick=0.022, flat=0.6, gravity=0.35, stiff=0.85,
               curl=0.5, volume=0.012, gray=0.0, span=120, sway=0.5):
     """Matted, tangled hair standing out from the head in all directions before it falls (ghosts and demons)."""
@@ -435,6 +507,8 @@ def skirt(acc, body, surf, color, border=None, length=1.0, flare=0.03, rise=0.0,
         amp = fold_amp * smoothstep(top - 0.08, hm, y) + 0.0015
         return amp * np.sin(a * folds + np.sin(y * 7) * 0.8) + amp * 0.4 * np.sin(a * folds * 2.1 + 1)
 
+    yb, yt = hm + border_w, hm + border_w + 0.012   # the border's upper edge, the zari line's centre
+
     def col(V):
         y = V[:, 1]
         c = np.tile(base, (len(V), 1)) * np.clip(1 + 9 * fold(V), 0.82, 1.1)[:, None]
@@ -442,29 +516,34 @@ def skirt(acc, body, surf, color, border=None, length=1.0, flare=0.03, rise=0.0,
             a = np.arctan2(V[:, 0], V[:, 2])
             dots = (np.sin(a * 40) * np.sin(y * 70) > 0.8)
             c = mix(c, hexrgb(pattern), dots * 0.6)
-        c = mix(c, bord, smoothstep(hm + border_w + 0.006, hm + border_w - 0.004, y))
+        c = mix(c, bord, smoothstep(yb + 0.003, yb, y))   # the mesh is cut at both heights: a crisp edge
         if trim:
-            c = mix(c, hexrgb(trim), np.clip(np.exp(-((y - (hm + border_w + 0.012)) / 0.004) ** 2), 0, 1))
+            c = mix(c, hexrgb(trim), smoothstep(yt + 0.0055, yt + 0.004, y) * smoothstep(yt - 0.0055, yt - 0.004, y))
         return np.clip(c, 0, 1)
-    P, f = Wd.helper_garment(acc, body, surf, 'helper-skirt', lambda c: (c[:, 1] < top) & (c[:, 1] > hm), gap,
+    cuts = ([yb, yb + 0.003] if border and border != color else []) + ([yt - 0.0055, yt - 0.004, yt + 0.004, yt + 0.0055] if trim else [])
+    P, f = Wd.helper_garment(acc, body, surf, 'helper-skirt', lambda c: (c[:, 1] < top + 0.03) & (c[:, 1] > hm), gap,
                              loose=lambda P: flare * smoothstep(top, hm, P[:, 1]) ** 1.3, slot=slot, color=col, folds=fold,
-                             ragged=ragged, hem_y=hm if not ragged else None)
+                             ragged=ragged, hem_y=hm if not ragged else None, slices=() if ragged else cuts, top_cut=top)
     return P, f, top, hm
 
 
-def skirt_pleats(acc, body, P, f, top, bottom, color, border=None, x0=0.02, width=0.1, n=7, slot='cloth', border_w=0.05, depth=0.009):
-    """The fan of pleats tucked in at the navel, laid over the skirt and falling to its hem."""
+def skirt_pleats(acc, body, P, f, top, bottom, color, border=None, x0=0.02, width=0.1, n=7, slot='cloth', border_w=0.05, depth=0.009,
+                 zig=0.0):
+    """The fan of pleats tucked in at the navel, laid over the skirt and falling to its hem (zig: the folds' edges
+    end in points)."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
-    bvh = BVHTree.FromPolygons([tuple(p) for p in P], f.tolist())
+    bvh = BVHTree.FromPolygons([tuple(p) for p in P], [list(x) for x in f])
     rows, cols = 16, n * 2 + 1
     base, bord = hexrgb(color), hexrgb(border or color)
     lv = O.levels(body)
     V, C, W = [], [], []
     zprev = None
-    for r in range(rows):
+    yb = bottom + border_w
+    ys = list(np.linspace(top - 0.012, yb + 0.003, rows - 3)) + [yb, (yb + bottom - 0.008) / 2, bottom - 0.008] if border else \
+        list(np.linspace(top - 0.012, bottom - 0.008, rows))
+    for r, y in enumerate(ys):
         t = r / (rows - 1)
-        y = top - 0.012 + (bottom - top + 0.004) * t
         wdt = width * (0.7 + 0.5 * t)
         for c in range(cols):
             u = c / (cols - 1) - 0.5
@@ -473,8 +552,8 @@ def skirt_pleats(acc, body, P, f, top, bottom, color, border=None, x0=0.02, widt
             zs = hit[0][2] if hit[0] is not None else (zprev if zprev is not None else 0.15)
             if c == cols // 2:
                 zprev = zs
-            V.append([x, y, zs + 0.0035 + (depth if c % 2 else 0.0) * (0.35 + 0.65 * t)])
-            C.append(mix(base, bord, float(smoothstep(bottom + border_w + 0.006, bottom + border_w - 0.004, y))) * (0.84 if c % 2 == 0 else 1.0))
+            V.append([x, y - (zig if (c % 2 and r == rows - 1) else 0.0), zs + 0.0035 + (depth if c % 2 else 0.0) * (0.35 + 0.65 * t)])
+            C.append(mix(base, bord, float(y < yb + 0.001)) * (0.84 if c % 2 == 0 else 1.0))
             k = float(smoothstep(top, lv['knee'], y))
             k2 = float(smoothstep(lv['knee'], bottom, y))
             W.append(onehot('hips') * (1 - k) + (onehot('thighL') + onehot('thighR')) * 0.5 * k * (1 - k2) + (onehot('shinL') + onehot('shinR')) * 0.5 * k * k2)
@@ -511,9 +590,12 @@ def blouse(acc, body, surf, color, sleeve=0.42, under=0.075, neck_front=0.06, ne
 
 
 def pallu(acc, body, surf, color, border=None, side=1, width=0.24, hang_to=None, gap=0.014, slot='cloth', border_w=0.03,
-          end_w=0.14, zari=None, cols=11, start_y=None, top_out=0.42):
+          end_w=0.14, zari=None, cols=11, start_y=None, top_out=0.42, over=None, front_k=1.0, drift=0.002):
     """The free end of a sari (or an odhni): from the waist on the far side, diagonally across the chest,
-    over one shoulder and hanging down the back, with a broad border and a decorated end."""
+    over one shoulder and hanging down the back, with a broad border and a decorated end. `over` set: the cloth
+    falls straight down the back once it is that far below the top of the shoulder (else it crosses the back).
+    front_k: its width across the chest (gathered) against the width it spreads to down the back; drift: how far the
+    hanging end leans away from the body."""
     h = body.heads; lv = O.levels(body)
     S = 'L' if side > 0 else 'R'
     shx = abs(h['arm' + S][0])
@@ -542,9 +624,10 @@ def pallu(acc, body, surf, color, border=None, side=1, width=0.24, hang_to=None,
     i = i0
     while i != itop:
         i = (i + dstep) % n; idx.append(i)
+    stop_y = h['chest'][1] + 0.01 if over is None else pts[itop, 1] - over
     while True:
         i = (i + dstep) % n
-        if pts[i, 1] < h['chest'][1] + 0.01 or len(idx) > n:
+        if pts[i, 1] < stop_y or len(idx) > n:
             break
         idx.append(i)
     arc = resample(pts[idx], max(8, int(np.sum(np.linalg.norm(np.diff(pts[idx], axis=0), axis=1)) / 0.022)))
@@ -558,9 +641,13 @@ def pallu(acc, body, surf, color, border=None, side=1, width=0.24, hang_to=None,
             return loc + nn * (g + 0.012)
         return q
     rows1 = len(arc)
-    inner = np.linspace(-width / 2 + border_w, width / 2 - border_w, max(cols - 4, 3))
-    vs_ = np.concatenate([[-width / 2, -width / 2 + border_w * 0.6], inner, [width / 2 - border_w * 0.6, width / 2]])
-    cols = len(vs_)
+    ncol = max(cols - 4, 3) + 4
+    rtop = int(np.argmax(arc[:, 1]))
+
+    def offsets(hw):   # across the cloth: the edge stripes keep their width (crisp), the field between them scales
+        inner = np.linspace(-hw + border_w + 0.002, hw - border_w - 0.002, ncol - 4)
+        return np.concatenate([[-hw, -hw + border_w], inner, [hw - border_w, hw]])
+    cols = ncol
     G = []
     prev = None
     for i in range(rows1):
@@ -573,21 +660,28 @@ def pallu(acc, body, surf, color, border=None, side=1, width=0.24, hang_to=None,
         prev = across
         ytop = pts[itop, 1]
         narrow = 1 - 0.42 * math.exp(-((arc[i, 1] - ytop) / 0.07) ** 2)
+        wk = front_k + (1 - front_k) * smoothstep(rtop - 2, rtop + 5, i)
+        vs_ = offsets(max(width / 2 * narrow * wk, border_w * 2 + 0.01))
         row = []
         for j in range(cols):
-            row.append(fit(arc[i] + across * vs_[j] * narrow, gap + 0.0015 * math.sin(j * 1.9 + i * 0.7) + 0.006 * (1 - narrow)))
+            row.append(fit(arc[i] + across * vs_[j], gap + 0.0015 * math.sin(j * 1.9 + i * 0.7) + 0.006 * (1 - narrow)))
         G.append(row)
     G = np.array(G)
     ht = (lv['knee'] + 0.02) if hang_to is None else hang_to
     cols_pts = []
+    nb = 7 if zari else 4   # rows in the end border (a zari end is striped)
     for j in range(cols):
         q = G[-1, j].copy()
         path = [q.copy()]
         while q[1] > ht and len(path) < 200:
-            q = q + np.array([0, -0.02, -0.002])
+            q = q + np.array([0, -0.02, -drift])
             q, nn = surf.project(q, gap + 0.006)
             path.append(q.copy())
-        cols_pts.append(resample(np.array(path), 12))
+        path = np.array(path)   # rows by length, with the end border's top edge a row of its own (crisp)
+        arcl = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+        e = min(end_w, arcl[-1] * 0.6)
+        ts = np.concatenate([np.linspace(0, max(arcl[-1] - e - 0.003, 0), 9), np.linspace(arcl[-1] - e, arcl[-1], nb)])
+        cols_pts.append(np.stack([np.interp(ts, arcl, path[:, k]) for k in range(3)], 1))
     Hng = np.stack(cols_pts, 1)[1:]
     Gall = np.concatenate([G, Hng])
     rows = len(Gall)
@@ -600,9 +694,9 @@ def pallu(acc, body, surf, color, border=None, side=1, width=0.24, hang_to=None,
         for j in range(cols):
             p = Gall[r, j]
             e = j < 2 or j >= cols - 2
-            endk = r >= rows1 and p[1] < yb + end_w
+            endk = r >= rows - nb
             cc = bord if (e or endk) else base
-            if endk and zc_ is not None and (int((p[1] - yb) / 0.025) % 2 == 0):
+            if endk and zc_ is not None and (rows - 1 - r) % 2 == 1:
                 cc = mix(cc, zc_, 0.6)
             if zc_ is not None and j in (1, cols - 2):
                 cc = mix(cc, zc_, 0.7)
@@ -617,14 +711,270 @@ def pallu(acc, body, surf, color, border=None, side=1, width=0.24, hang_to=None,
     acc.add(Vv, grid(rows, cols), slot, np.array(W), np.clip(np.array(C), 0, 1))
 
 
+# ---------------------------------------------------------------- lamellar armour (sheet 06)
+
+def compact(P, F, arrays=()):
+    """Drop the vertices no face uses (after faces were cut away); renumber the faces."""
+    used = np.unique(np.concatenate([np.asarray(f) for f in F])) if F else np.zeros(0, int)
+    rm = -np.ones(len(P), int); rm[used] = np.arange(len(used))
+    return P[used], [[int(rm[i]) for i in f] for f in F], [np.asarray(a)[used] for a in arrays]
+
+
+def _edges(F):
+    E = set()
+    for f in F:
+        for j in range(len(f)):
+            a, b = f[j], f[(j + 1) % len(f)]
+            E.add((min(a, b), max(a, b)))
+    return np.array(sorted(E))
+
+
+def _nbr_mean(Q, E, deg):
+    acc_ = np.zeros_like(Q)
+    np.add.at(acc_, E[:, 0], Q[E[:, 1]]); np.add.at(acc_, E[:, 1], Q[E[:, 0]])
+    return acc_ / np.maximum(deg, 1)[:, None]
+
+
+def fill_hollows(P, F, N, iters=40):
+    """Push a surface out (never in) along its normals until its hollows are bridged: a rigid shell over the
+    body does not follow the dips between the muscles."""
+    E = _edges(F)
+    deg = np.bincount(E.ravel(), minlength=len(P)).astype(float)
+    Q = P.copy()
+    for _ in range(iters):
+        d = np.maximum(np.einsum('ij,ij->i', _nbr_mean(Q, E, deg) - Q, N), 0)
+        Q = Q + N * (d * 0.8)[:, None]
+    return Q
+
+
+def shell2(acc, body, surf, sel, thick_fn, col_fn, slot, levels=1, smooth_edges=0, ys=(), ths=(), zc=0.0, cut_below=None,
+           cut_above=None, rigid=0, ths_top=None):
+    """A layer on the skin like layer(), but cut along heights (ys) and along angles round the body (ths, about the
+    vertical axis through z = zc) BEFORE its thickness and colour are worked out, so that steps and seams in them
+    come out crisp. thick_fn(P, N) and col_fn(P) see the cut mesh (skin points P). rigid: iterations of hollow
+    filling (armour plate rather than cloth). ths_top: the angle cuts stop at this height. Returns (out, F, P, N)."""
+    vs, f = submesh(surf.quads, sel)
+    Vv, F, W = surf.V[vs], f.tolist(), surf.body.W[vs]
+    for _ in range(levels):
+        Vv, F, (W,) = Wd.subdivide(Vv, F, (W,))
+    Vv = np.array(Vv, float)
+    if smooth_edges:   # relax the cut-outs into clean curves
+        for loop in Wd.boundary_loops(F):
+            if len(loop) < 6:
+                continue
+            L = np.array(loop)
+            for _ in range(smooth_edges):
+                Q = Vv[L]
+                Vv[L] = 0.5 * Q + 0.25 * (np.roll(Q, 1, 0) + np.roll(Q, -1, 0))
+    P = np.zeros_like(Vv); N = np.zeros_like(Vv); W = np.array(W, float)
+    for i, p in enumerate(Vv):
+        loc, n, ti, d = surf.nearest(p)
+        P[i] = loc; N[i] = n; W[i] = surf.bary_weights(loc, ti)
+    D = np.zeros_like(P)
+    if rigid:   # a stiff shell: smooth offset directions, hollows bridged (worked out before the cuts, then carried)
+        E = _edges(F)
+        deg = np.bincount(E.ravel(), minlength=len(P)).astype(float)
+        for _ in range(6):
+            N = N + _nbr_mean(N, E, deg)
+            N = N / np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]
+        D = fill_hollows(P, F, N, rigid) - P
+    planes = sorted(set(list(ys) + [c for c in (cut_below, cut_above, ths_top) if c is not None]))
+    if planes:
+        P, F, (N, W, D) = Wd.slice_mesh(P, F, (N, W, D), planes)
+        if cut_below is not None:
+            F = [fc for fc in F if P[fc, 1].mean() > cut_below]
+        if cut_above is not None:
+            F = [fc for fc in F if P[fc, 1].mean() < cut_above]
+    if len(ths):
+        lim = np.inf if ths_top is None else ths_top + 1e-6   # above it the field jumps, so no face there is cut
+        P, F, (N, W, D) = Wd.slice_mesh(P, F, (N, W, D), sorted(ths), axis=lambda Q: np.where(
+            Q[:, 1] <= lim, np.arctan2(Q[:, 0], Q[:, 2] - zc), 100.0), wrap=2 * math.pi)
+    P, F, (N, W, D) = compact(P, F, (N, W, D))
+    N = N / np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]
+    t = np.asarray(thick_fn(P, N), float)
+    out = P + D + N * t[:, None]
+    C = col_fn(P) if callable(col_fn) else col_fn
+    acc.add(out, F, slot, W, C)
+    return out, F, P, N
+
+
+def box_mesh(c, u, v, n, a, b, d):
+    """A box centred on c with half-sizes a, b, d along the right-handed frame (u, v, n); faces wound outwards."""
+    V = [c + u * sx * a + v * sy * b + n * sz * d for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)]
+    F = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]
+    return np.array(V), F
+
+
+def edge_band(acc, surf, pts, nrm, width, thick, slot, color, closed=True, step=0.006):
+    """band() along a polyline, resampled evenly first (cut meshes give runs of nearly coincident points)."""
+    pts = np.asarray(pts, float); nrm = np.asarray(nrm, float)
+    loop = np.vstack([pts, pts[:1]]) if closed else pts
+    L = np.sum(np.linalg.norm(np.diff(loop, axis=0), axis=1))
+    n = max(6, int(L / step))
+    q = resample(loop, n + (1 if closed else 0))
+    q = q[:-1] if closed else q
+    nn = np.array([surf.nearest(p)[1] for p in q])
+    band(acc, surf, q + nn * 0.0006, nn, width, thick, slot, color, closed=closed)
+
+
+def lamellar(acc, body, surf, leather='#4A3324', rows=6, plate_w=0.06, bottom=None, top=None, thick=0.0075, lap=0.0035,
+             seam=0.0016, edge_w=0.015, lace_w=0.016, collar=0.088):
+    """Lamellar cuirass (sheet 06, item 3): rows of small steel plates laced edge to edge, every row lapping over the
+    one below with its seams staggered half a plate against it; a laced leather strip down the front, neck and
+    armholes bound in leather, leather straps over the shoulders. Sleeveless. Steel is the 'metal' slot colour."""
+    h = body.heads; V = body.v; g = body.gi; lv = O.levels(body)
+    torso = body.W[:, g['chest']] + body.W[:, g['spine']] + body.W[:, g['hips']] * 0.6 + body.W[:, g['neck']] * 0.3
+    arms = sum(body.W[:, g[n]] for n in ('armL', 'armR', 'foreL', 'foreR', 'handL', 'handR'))
+    bottom = lv['waist'] - 0.004 if bottom is None else bottom
+    neck_y = h['neck'][1]
+    x, y, z = V[:, 0], V[:, 1], V[:, 2]
+    shx, shy = abs(h['armL'][0]), h['armL'][1]
+    ax_ = np.abs(x)
+    armhole = ((ax_ - (shx + 0.01)) / 0.072) ** 2 + ((y - (shy - 0.07)) / 0.13) ** 2 < 1
+    # the collar: everything within reach of the neck's axis is left bare, so the cuirass runs up over the
+    # trapezius to the base of the neck (lower in front, where the neck leans forward)
+    A, B = np.asarray(h['neck'], float), np.asarray(h['head'], float)
+    t_ = np.clip(((V - A) @ (B - A)) / ((B - A) @ (B - A)), 0, 1)
+    d_neck = np.linalg.norm(V - (A + t_[:, None] * (B - A)), axis=1)
+    yoke_w = torso + sum(body.W[:, g[n]] for n in ('shL', 'shR') if n in g)
+    m = (yoke_w > 0.4) & (arms < 0.5) & (y > bottom - 0.02) & (d_neck > collar) & ~armhole & (ax_ < shx - 0.012)
+    sel = m[surf.quads].all(1)
+    top = shy + 0.03 if top is None else top
+    row_h = (top - bottom) / rows
+    zc = h['spine'][2]
+    band_v = (np.abs(y - h['chest'][1]) < 0.04) & (torso > 0.6) & (arms < 0.2)
+    R = float(np.median(np.hypot(x[band_v], z[band_v] - zc))) if band_v.any() else 0.13
+    mm = max(3, int(round(math.pi * R / plate_w - 0.25)))
+    dth = math.pi / (mm + 0.25)        # no seam on the spine; the front one hides under the lacing
+    hs, ho = seam / R, (seam + 0.0012) / R
+    ths = [c + d for par in (0.0, 0.5) for k in range(-mm - 1, mm + 2) for c in [(k + par) * dth] for d in (-ho, -hs, hs, ho)
+           if abs(c + d) < math.pi - 1e-3]
+    ys = [v for k in range(1, rows) for v in (bottom + k * row_h - 0.0025, bottom + k * row_h)]
+    tone_tab = 0.9 + 0.1 * np.random.default_rng(5).random((rows + 1, 4 * mm + 9))
+
+    def rowinfo(P):
+        yy = P[:, 1]
+        rk = np.clip(np.floor((yy - bottom) / row_h + 1e-6), 0, rows - 1)
+        frac = np.clip((yy - bottom) / row_h - rk, 0, 1)
+        ph = np.arctan2(P[:, 0], P[:, 2] - zc) / dth - (rk % 2) * 0.5
+        return rk, frac, ph, np.abs(ph - np.round(ph)) * dth * R
+
+    def thick_fn(P, N):   # each row's lower edge stands proud over the top of the row below; the seams are sunk
+        rk, frac, ph, dist = rowinfo(P)
+        sunk = (dist < seam + 2e-4) & (P[:, 1] < top)    # over the shoulders (above top) one smooth yoke plate
+        return thick + lap * (1 - frac) - 0.0013 * sunk
+
+    def col(P):
+        rk, frac, ph, dist = rowinfo(P)
+        pid = (np.floor(ph + 0.5).astype(int) + 2 * mm + 4) % tone_tab.shape[1]
+        sh = tone_tab[rk.astype(int), pid] * (0.78 + 0.26 * (1 - frac) ** 1.5)
+        sh = np.where((dist < seam + 2e-4) & (P[:, 1] < top), sh * 0.42, sh)
+        yk = smoothstep(top, top + 0.02, P[:, 1])
+        sh = sh * (1 - yk) + 0.9 * yk
+        return np.clip(np.tile(WHITE, (len(P), 1)) * sh[:, None], 0, 1)
+    out, F, P, N = shell2(acc, body, surf, sel, thick_fn, col, 'metal', levels=1, smooth_edges=10, ys=ys, ths=ths, zc=zc,
+                          cut_below=bottom, rigid=40, ths_top=top)
+    lc = hexrgb(leather)
+    # leather binding round the neck and the armholes (the bottom edge hides under the belt)
+    for loop in Wd.boundary_loops(F):
+        per = np.linalg.norm(np.diff(out[loop + loop[:1]], axis=0), axis=1).sum()
+        if len(loop) < 8 or per < 0.12 or P[loop, 1].mean() < bottom + 0.03:   # no binding round a stray hole
+            continue
+        edge_band(acc, surf, out[loop], N[loop], edge_w, 0.004, 'wood', lc * 0.95, closed=True)
+    # the laced strip down the front: leather with cross-stitches
+    t_out = thick + lap + 0.0012
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    sb = BVHTree.FromPolygons([tuple(p) for p in out], [list(f) for f in F])
+    pts, nrm = [], []
+    for yy in np.linspace(bottom + 0.004, neck_y - 0.062, 40):   # laid on the plates themselves
+        hit = sb.ray_cast(Vector((0.0, yy, 0.5)), Vector((0, 0, -1.0)), 1.0)
+        if hit[0] is None:
+            continue
+        nn = surf.nearest(np.array(hit[0]))[1]
+        pts.append(np.array(hit[0]) + nn * 0.0012); nrm.append(nn)
+    if len(pts) > 4:
+        pts = resample(np.array(pts), 48)
+        nrm = np.array([surf.nearest(p)[1] for p in pts])
+        C = np.array([lc * (1.35 if (i // 2) % 2 else 0.9) * (1.0 if k in (1, 2) else 0.8) for i in range(len(pts)) for k in range(4)])
+        band(acc, surf, pts, nrm, lace_w, 0.0035, 'wood', np.clip(C, 0, 1), closed=False)
+
+
+def quilted_band(acc, body, surf, color='#B9AD94', top=None, height=0.05, thick=0.019, flare=0.01, every=0.032):
+    """The quilted linen padding worn under the armour: a roll showing between the belt and the dhoti."""
+    h = body.heads; V = body.v; g = body.gi; lv = O.levels(body)
+    top = lv['waist'] - 0.004 if top is None else top
+    bottom = top - height
+    arms = sum(body.W[:, g[n]] for n in ('armL', 'armR', 'foreL', 'foreR', 'handL', 'handR'))
+    m = (V[:, 1] > bottom - 0.025) & (V[:, 1] < top + 0.025) & (arms < 0.3)
+    sel = m[surf.quads].all(1)
+    zc = h['spine'][2]
+    band_v = m & (np.abs(V[:, 1] - top) < 0.03)
+    R = float(np.median(np.hypot(V[band_v, 0], V[band_v, 2] - zc))) if band_v.any() else 0.15
+    n = max(8, int(round(2 * math.pi * R / every)))
+    dth = 2 * math.pi / n
+    hw = 0.0014 / R
+    ths = [(k + 0.5) * dth - math.pi + d for k in range(n) for d in (-hw, hw)]
+    base = hexrgb(color)
+
+    def info(P):
+        ph = (np.arctan2(P[:, 0], P[:, 2] - zc) + math.pi) / dth - 0.5
+        dist = np.abs(ph - np.round(ph)) * dth * R
+        return dist, np.clip((top - P[:, 1]) / height, 0, 1)
+
+    def thick_fn(P, N):   # puffed between the stitched lines, flaring out over the dhoti at the bottom
+        dist, v = info(P)
+        puff = np.clip(dist / (dth * R / 2), 0, 1)
+        return thick + flare * v + 0.004 * np.sqrt(puff) * np.sin(math.pi * np.clip(v * 0.9 + 0.05, 0, 1)) - 0.002 * (dist < 0.0015)
+
+    def col(P):
+        dist, v = info(P)
+        puff = np.clip(dist / (dth * R / 2), 0, 1)
+        c = np.tile(base, (len(P), 1)) * (0.86 + 0.14 * np.sqrt(puff))[:, None]
+        return np.clip(np.where((dist < 0.0015)[:, None], c * 0.72, c), 0, 1)
+    shell2(acc, body, surf, sel, thick_fn, col, 'cloth2', levels=1, ths=ths, zc=zc, cut_below=bottom, cut_above=top)
+
+
+def plated_belt(acc, body, surf, y=None, width=0.044, gap=0.017, leather='#3A281C', plate=0.025,
+                plates=(0.40, 0.78, -0.40, -0.78, math.pi - 0.40, math.pi - 0.78, -math.pi + 0.40, -math.pi + 0.78)):
+    """A broad leather belt over the armour, with small square steel plates and a square steel buckle."""
+    h = body.heads; lv = O.levels(body)
+    y0 = lv['waist'] + 0.018 if y is None else y
+    zc = h['spine'][2]
+    pts, nrm = ring(surf, np.array([0, y0, zc]), [0, 1, 0], gap, n=96, reach=0.5)
+    lc = hexrgb(leather)
+    C = np.array([lc * (1.0 if k in (1, 2) else 0.75) for i in range(len(pts)) for k in range(4)])
+    band(acc, surf, pts, nrm, width, 0.006, 'wood', C, closed=True, up=[0, 1, 0])
+    th = np.arctan2(pts[:, 0], pts[:, 2] - zc)
+    up = np.array([0, 1.0, 0])
+
+    def frame_at(a):
+        i = int(np.argmin(np.abs((th - a + math.pi) % (2 * math.pi) - math.pi)))
+        n = unit(nrm[i] - up * (nrm[i] @ up))
+        u = unit(np.cross(up, n))
+        return pts[i] + n * 0.006, u, n
+
+    for a in plates:
+        c, u, n = frame_at(a)
+        Vb, Fb = box_mesh(c + n * 0.0016, u, up, n, plate / 2, plate * 0.45, 0.0016)
+        acc.add(Vb, Fb, 'metal', np.array([surf.weights_at(p) for p in Vb]), WHITE * 0.95)
+    c, u, n = frame_at(0.0)   # the buckle: a square frame and its pin bar
+    s2 = 0.019
+    for (du, dv, a_, b_) in ((0, s2, s2 + 0.004, 0.004), (0, -s2, s2 + 0.004, 0.004), (s2, 0, 0.004, s2), (-s2, 0, 0.004, s2), (0, 0, 0.0025, s2)):
+        Vb, Fb = box_mesh(c + n * 0.003 + u * du + up * dv, u, up, n, a_, b_, 0.003)
+        acc.add(Vb, Fb, 'metal', np.array([surf.weights_at(p) for p in Vb]), WHITE)
+
+
 def sari(acc, body, surf, color, border='#D8A040', zari=None, length=1.05, flare=0.035, pleats=True, pallu_on=True, pallu_color=None,
-         pallu_w=0.24, hang_to=None, side=1, slot='cloth', pattern=None):
+         pallu_w=0.24, hang_to=None, side=1, slot='cloth', pattern=None, border_w=0.05, pallu_kw=None, pleat_zig=0.0):
     P, f, top, hm = skirt(acc, body, surf, color, border=border, length=length, flare=flare, rise=-0.012, gap=0.009, trim=zari,
-                          slot=slot, pattern=pattern)
+                          slot=slot, pattern=pattern, border_w=border_w)
     if pleats:
-        skirt_pleats(acc, body, P, f, top, hm, color, border=border, x0=0.025 * side, width=0.1, slot=slot)
+        skirt_pleats(acc, body, P, f, top, hm, color, border=border, x0=0.025 * side, width=0.1, slot=slot, border_w=border_w,
+                     zig=pleat_zig)
     if pallu_on:
-        pallu(acc, body, surf, pallu_color or color, border=border, side=side, width=pallu_w, hang_to=hang_to, zari=zari, slot=slot)
+        pallu(acc, body, surf, pallu_color or color, border=border, side=side, width=pallu_w, hang_to=hang_to, zari=zari, slot=slot,
+              **(pallu_kw or {}))
 
 
 def ghagra(acc, body, surf, color, border='#B02020', trim='#D8A040', length=1.06, flare=0.12, slot='cloth', pattern=None):
@@ -1247,7 +1597,7 @@ ITEMS2 = {'crown': crown, 'sari': sari, 'skirt': lambda acc, body, surf, **kw: s
           'blouse': blouse, 'pallu': pallu, 'trousers': trousers, 'kurta': kurta, 'jacket': jacket, 'scarf': scarf, 'shoes': shoes,
           'cloak': cloak, 'shroud': shroud, 'loincloth': loincloth, 'garland': garland, 'horns': horns, 'tusks': tusks, 'claws': claws,
           'cracks': cracks, 'extra_arms': extra_arms, 'wings': wings, 'pauldrons': pauldrons, 'vambraces': vambraces,
-          'barnacles': barnacles}
+          'barnacles': barnacles, 'lamellar': lamellar, 'quilted_band': quilted_band, 'plated_belt': plated_belt}
 HAIR = {'long': long_hair, 'wild': wild_hair, 'bun': bun, 'braid': braid, 'ponytail': ponytail}
 
 
@@ -1271,7 +1621,33 @@ def prop_parts(kind):
         V, F = lz([(0.92, 0.014), (0.95, 0.016), (0.98, 0.008), (1.03, 0.0005)], segs=8)
         P.append((V, F, 'gold', WHITE))
         return P, 'fist'
-    if kind in ('bow', 'gandiva'):   # a tall recurve bow along Z, its belly bending towards -Y, with a string
+    if kind == 'bow':   # Drona's great bow (sheet 04): 1.95 m, braced, its string 0.2 m from the red-bound grip on the
+        n = 61          # +Y side, the tips curling past the string with bronze caps; the grip at the origin
+        B, tn, half = 0.2, 0.92, 0.975
+        pts, wd = [], []
+        for k in range(n):
+            t = k / (n - 1) * 2 - 1
+            a = abs(t)
+            y = B * (a / tn) ** 1.8 if a <= tn else B + 0.05 * ((a - tn) / (1 - tn)) ** 1.2
+            pts.append([0, y, half * t]); wd.append(0.018 * (1 - 0.55 * a ** 1.4))
+        pts = np.array(pts)
+        V, F = tube_mesh(pts, np.array(wd), segs=8, flat=0.72, normal_hint=np.array([0, 1.0, 0]))
+        C = np.array([hexrgb('#4A3020') * (0.82 + 0.18 * math.sin(i // 8 * 0.9) + 0.08 * (i % 8 in (0, 4))) for i in range(len(V))])
+        P.append((V, F, 'wood', np.clip(C, 0, 1)))
+        g = [k for k in range(n) if abs(pts[k, 2]) <= 0.08]   # the grip binding
+        V, F = tube_mesh(pts[g], np.array(wd)[g] * 1.14, segs=8, flat=0.78, normal_hint=np.array([0, 1.0, 0]), cap_end=False)
+        C = np.array([hexrgb('#9E2A1E') * (0.78 + 0.22 * ((i // 8) % 2)) for i in range(len(V))])
+        P.append((V, F, 'cloth2', C))
+        for sgn in (1, -1):   # bronze tip caps
+            tip = [k for k in range(n) if pts[k, 2] * sgn >= half * 0.955]
+            V, F = tube_mesh(pts[tip] if sgn > 0 else pts[tip][::-1], np.array(wd)[tip] * 1.18, segs=8, flat=0.8,
+                             normal_hint=np.array([0, 1.0, 0]))
+            P.append((V, F, 'metal', WHITE))
+        nock = half * tn
+        V, F = tube_mesh(np.array([[0, B + 0.002, -nock], [0, B + 0.002, nock]]), 0.0016, segs=4, cap_end=False)
+        P.append((V, F, 'white', hexrgb('#D8CFB0')))
+        return P, 'fist'
+    if kind == 'gandiva':   # a tall recurve bow along Z, its belly bending towards -Y, with a string
         n = 31
         pts, rr = [], []
         for k in range(n):
@@ -1281,7 +1657,7 @@ def prop_parts(kind):
             pts.append([0, y, z]); rr.append(0.018 * (1 - 0.65 * abs(t) ** 1.3))
         pts = np.array(pts)
         V, F = tube_mesh(pts, np.array(rr), segs=6, normal_hint=np.array([1.0, 0, 0]))
-        col = hexrgb('#5A3A20') if kind == 'bow' else hexrgb('#3A2A1E')
+        col = hexrgb('#3A2A1E')
         C = np.array([col * (0.8 + 0.2 * math.sin(i // 6 * 0.8)) for i in range(len(V))])
         P.append((V, F, 'wood', C))
         for z in (-0.06, 0.06, -0.5, 0.5, -0.78, 0.78):

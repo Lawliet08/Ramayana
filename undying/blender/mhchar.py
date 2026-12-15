@@ -310,7 +310,9 @@ def paint_marks(body, idx, col, spec):
     head = body.W[idx, body.gi['head']]
     front = (z > 0.01) * head
     mk = spec.get('mark')
-    if mk == 'tripundra':   # three horizontal ash lines with a red dot
+    if mk == 'tripundra' and not spec.get('mark_paint'):
+        pass   # laid on the skin as a decal (items.tripundra)
+    elif mk == 'tripundra':   # three horizontal ash lines with a red dot
         for k in range(3):
             yy = 0.034 + k * 0.0085
             band = np.exp(-((y - yy) / 0.0024) ** 4) * (np.abs(x) < 0.034 - k * 0.002)
@@ -328,7 +330,7 @@ def paint_marks(body, idx, col, spec):
     elif mk == 'tilak':     # a red vertical streak
         b = np.exp(-((x / 0.0028) ** 4 + ((y - 0.03) / 0.017) ** 4))
         col = mix(col, hexrgb('#b8141a'), np.clip(b, 0, 1) * front)
-    elif mk == 'bindi':
+    elif mk == 'bindi' and spec.get('mark_paint'):
         b = np.exp(-((x / 0.0042) ** 2 + ((y - 0.019) / 0.0042) ** 2) ** 2)
         col = mix(col, hexrgb('#a8101a'), np.clip(b * 1.4, 0, 1) * front)
     if spec.get('wound'):   # the gem's socket, torn out: raw and never healing
@@ -382,10 +384,15 @@ def build(name, spec):
                 hit = bvh.ray_cast(Vector(tuple(q + fn * 0.02)), Vector(tuple(-fn)), 0.05)
                 return (np.array(hit[0]) if hit[0] is not None else q) + fn * z
             fh['proj'] = proj
+    body.skin_entry = (len(acc.W), keep)   # cloth that pins the skin to the trunk rewrites these weights
     acc.add(vskin, remap[faces].tolist(), 'skin', body.W[keep], col)
     body.skin_col = np.zeros((len(body.v), 3)); body.skin_col[keep] = col
     if fh:
         I.forehead_diamond(acc, body, surf, **fh)
+    if spec.get('mark') == 'tripundra' and not spec.get('mark_paint'):
+        I.tripundra(acc, body, surf, **spec.get('mark_kw', {}))
+    if spec.get('mark') == 'bindi' and not spec.get('mark_paint'):
+        I.bindi(acc, body, surf, **spec.get('mark_kw', {}))
     hs = spec.get('hair')
     if hs:
         kw = {k: v for k, v in hs.items() if k != 'kind'}
@@ -403,7 +410,9 @@ def build(name, spec):
                  angle=spec.get('brow_angle', 0.0))
     if spec.get('beard'):
         Wd.beard(acc, body, surf, spec['beard'], spec.get('beard_color', hair_c), length=spec.get('beard_len', 0.0),
-                 gray=spec.get('beard_gray', 0.0), skin=spec.get('skin'))
+                 gray=spec.get('beard_gray', 0.0), skin=spec.get('skin'), mustache_kw=spec.get('beard_mustache'))
+        if spec.get('beard_mass'):
+            I2.beard_mass(acc, body, surf, spec.get('beard_color', hair_c), gray=spec.get('beard_gray', 0.0), **spec['beard_mass'])
     elif spec.get('mustache'):
         mu = spec['mustache']
         if isinstance(mu, dict) and mu.get('kind') == 'handlebar':
